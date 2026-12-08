@@ -89,6 +89,17 @@
   },
   "overrides": {
     "serialize-javascript": "^7.1.4",
-    "tmp": "^0.2.7"
+    "tmp": "^0.2.7",
+    "mocha": {
+      "minimatch": "^11.0.10",
+      "glob": "^14.0.6"
+    },
+    "nyc": {
+      "glob": "^14.0.6"
+    },
+    "test-exclude": {
+      "minimatch": "^11.0.10",
+      "glob": "^14.0.6"
+    }
   }
 }
