@@ -6,6 +6,7 @@ import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { toReadOnlyQuery } from '../utils/read-only-sql.js';
+import { assertNoMetaCommand, assertSafeSqlFile } from '../utils/psql-meta-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import type { McpToolResponse } from '../utils/mcp-tool-response.js';
 
@@ -13,8 +14,16 @@ import type { McpToolResponse } from '../utils/mcp-tool-response.js';
  * Schema for executing PostgreSQL queries.
  */
 export const pgPsqlOptionsSchema = z.object({
-  command: z.string().optional().describe('SQL command. Single line. Takes precedence over file'),
-  file: z.string().optional().describe('Local SQL file path. Used when command is not provided'),
+  command: z
+    .string()
+    .optional()
+    .describe('SQL command. Single line. No psql meta-commands (\\d, \\!). Takes precedence over file'),
+  file: z
+    .string()
+    .optional()
+    .describe(
+      'Local SQL file path. Used when command is not provided. Refused if it runs shell commands or touches local files'
+    ),
   credential: z.string().optional().describe('credential to use'),
   app: z.string().describe('app to run command against'),
   database: z
@@ -221,6 +230,12 @@ export const registerPgPsqlTool = (server: McpServer, herokuRepl: HerokuREPL): v
       // With neither, `pg:psql` opens an interactive session that never returns.
       if (!options.command?.trim() && !options.file?.trim()) {
         throw new Error('pg_psql needs either command or file.');
+      }
+      if (options.command) {
+        assertNoMetaCommand(options.command);
+      }
+      if (options.file) {
+        await assertSafeSqlFile(options.file);
       }
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_PSQL)
         .addFlags({
