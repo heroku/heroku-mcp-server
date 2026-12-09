@@ -13,9 +13,12 @@ import type { McpToolResponse } from '../utils/mcp-tool-response.js';
  */
 export const pipelinesCreateOptionsSchema = z.object({
   name: z.string().describe('Pipeline name'),
-  stage: z.enum(['development', 'staging', 'production']).describe('Initial pipeline stage'),
-  app: z.string().optional().describe('App to add to pipeline'),
-  team: z.string().optional().describe('Team owning the pipeline')
+  stage: z.enum(['development', 'staging', 'production']).describe('Stage of the app in the pipeline'),
+  app: z.string().optional().describe('Existing app to add as the first app in the pipeline. The CLI requires it'),
+  team: z
+    .string()
+    .optional()
+    .describe('Team that will own the pipeline. Default: you (or the default team if one is set)')
 });
 
 export type PipelinesCreateOptions = z.infer<typeof pipelinesCreateOptionsSchema>;
@@ -25,7 +28,10 @@ export type PipelinesCreateOptions = z.infer<typeof pipelinesCreateOptionsSchema
  */
 export const pipelinesPromoteOptionsSchema = z.object({
   app: z.string().describe('Source app for promotion'),
-  to: z.string().optional().describe('Target apps for promotion (comma-separated)')
+  to: z
+    .string()
+    .optional()
+    .describe('Target app names, comma-separated (any apps in the pipeline). Default: all apps in the next stage')
 });
 
 export type PipelinesPromoteOptions = z.infer<typeof pipelinesPromoteOptionsSchema>;
@@ -34,7 +40,7 @@ export type PipelinesPromoteOptions = z.infer<typeof pipelinesPromoteOptionsSche
  * Schema for listing pipelines.
  */
 export const pipelinesListOptionsSchema = z.object({
-  json: z.boolean().optional().describe('Enable JSON output')
+  json: z.boolean().optional().describe('JSON output with full pipeline details. Default: names only')
 });
 
 export type PipelinesListOptions = z.infer<typeof pipelinesListOptionsSchema>;
@@ -60,7 +66,8 @@ export const registerPipelinesCreateTool = (server: McpServer, herokuRepl: Herok
     'pipelines_create',
     {
       ...toolMetadata('pipelines_create'),
-      description: 'Creates new Heroku deployment pipeline with configurable stages, apps, and team settings',
+      description:
+        'Create a Heroku pipeline, owned by you or a team, with an existing app as its first app at the given stage',
       inputSchema: pipelinesCreateOptionsSchema.shape
     },
     async (options: PipelinesCreateOptions): Promise<McpToolResponse> => {
@@ -90,7 +97,8 @@ export const registerPipelinesPromoteTool = (server: McpServer, herokuRepl: Hero
     'pipelines_promote',
     {
       ...toolMetadata('pipelines_promote'),
-      description: `Promotes apps between pipeline stages with configurable target applications. ${CONFIRMATION_COPY}`,
+      description:
+        `Promote the source app's current release to downstream apps in its pipeline (default: all apps in the next stage). Waits for the promotion to finish and reports each target as succeeded or failed. Targets may include production. ${CONFIRMATION_COPY}`,
       inputSchema: pipelinesPromoteOptionsSchema.shape
     },
     async (options: PipelinesPromoteOptions): Promise<McpToolResponse> => {
@@ -118,7 +126,7 @@ export const registerPipelinesListTool = (server: McpServer, herokuRepl: HerokuR
     'pipelines_list',
     {
       ...toolMetadata('pipelines_list'),
-      description: 'Lists accessible Heroku pipelines with ownership and configuration details',
+      description: 'List the Heroku pipelines you can access (names only; use json for details)',
       inputSchema: pipelinesListOptionsSchema.shape
     },
     async (options: PipelinesListOptions): Promise<McpToolResponse> => {
@@ -145,7 +153,7 @@ export const registerPipelinesInfoTool = (server: McpServer, herokuRepl: HerokuR
     'pipelines_info',
     {
       ...toolMetadata('pipelines_info'),
-      description: 'Displays detailed pipeline configuration, stages, and connected applications',
+      description: 'Show a pipeline and its apps by stage',
       inputSchema: pipelinesInfoOptionsSchema.shape
     },
     async (options: PipelinesInfoOptions): Promise<McpToolResponse> => {

@@ -6,33 +6,44 @@ import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { toReadOnlyQuery } from '../utils/read-only-sql.js';
-import { assertNoMetaCommand, assertSafeSqlFile } from '../utils/psql-meta-commands.js';
+import { assertNoMetaCommand, toSingleLine } from '../utils/psql-command.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import type { McpToolResponse } from '../utils/mcp-tool-response.js';
 
 /**
+ * Rejects parameters a tool doesn't take. By default unknown keys are dropped silently, so a call
+ * with a parameter this server removed (pg_outliers `reset`, pg_psql `file`) would run as if it
+ * weren't there.
+ *
+ * @param hint - What to use instead, appended to the error.
+ * @returns Zod params for `z.strictObject`.
+ */
+const rejectUnknownKeys = (hint: string) => ({
+  error: (issue: { code?: string; keys?: string[] }): string | undefined =>
+    issue.code === 'unrecognized_keys' ? `Unknown parameter ${issue.keys?.join(', ')}. ${hint}` : undefined
+});
+
+/**
  * Schema for executing PostgreSQL queries.
  */
-export const pgPsqlOptionsSchema = z.object({
-  command: z
-    .string()
-    .optional()
-    .describe('SQL command. Single line. No psql meta-commands (\\d, \\!). Takes precedence over file'),
-  file: z
-    .string()
-    .optional()
-    .describe(
-      'Local SQL file path. Used when command is not provided. Refused if it runs shell commands or touches local files'
-    ),
-  credential: z.string().optional().describe('credential to use'),
-  app: z.string().describe('app to run command against'),
-  database: z
-    .string()
-    .optional()
-    .describe(
-      'Database identifier: config var, name, ID, alias. Format: APP_NAME::DB for other apps. Default: DATABASE_URL'
-    )
-});
+export const pgPsqlOptionsSchema = z.strictObject(
+  {
+    command: z
+      .string()
+      .describe(
+        'SQL to run. Separate statements with ";". Lines are joined with spaces, so multi-line SQL cannot use "--" comments. No psql meta-commands (\\d, \\!)'
+      ),
+    credential: z.string().optional().describe('credential to use'),
+    app: z.string().describe('app to run command against'),
+    database: z
+      .string()
+      .optional()
+      .describe(
+        'Database identifier: config var, name, ID, alias. Format: APP_NAME::DB for other apps. Default: DATABASE_URL'
+      )
+  },
+  rejectUnknownKeys('pg_psql takes SQL in command only; it does not run SQL files.')
+);
 
 export type PgPsqlOptions = z.infer<typeof pgPsqlOptionsSchema>;
 
@@ -43,7 +54,7 @@ export const pgQueryOptionsSchema = z.object({
   command: z
     .string()
     .describe(
-      'One read-only SQL statement starting with SELECT, WITH, SHOW, EXPLAIN, TABLE or VALUES. No ";" except at the end'
+      'One SQL statement starting with SELECT, WITH, SHOW, EXPLAIN, TABLE or VALUES, with no comment before it. ";" is refused except at the end, even inside strings. Multi-line SQL cannot use "--" comments'
     ),
   credential: z.string().optional().describe('credential to use'),
   app: z.string().describe('app to run command against'),
@@ -75,7 +86,7 @@ export type PgInfoOptions = z.infer<typeof pgInfoOptionsSchema>;
  */
 export const pgPsOptionsSchema = z.object({
   app: z.string().describe('Target app name'),
-  verbose: z.boolean().optional().describe('Show query plan and memory usage'),
+  verbose: z.boolean().optional().describe('Include idle connections. Default: active queries only'),
   database: z
     .string()
     .optional()
@@ -101,15 +112,18 @@ export type PgLocksOptions = z.infer<typeof pgLocksOptionsSchema>;
 /**
  * Schema for viewing query statistics.
  */
-export const pgOutliersOptionsSchema = z.object({
-  app: z.string().describe('Target app name'),
-  num: z.number().optional().describe('Number of queries to show. Default: 10'),
-  truncate: z.boolean().optional().describe('Truncate queries to 40 chars'),
-  database: z
-    .string()
-    .optional()
-    .describe('Database identifier. Format: APP_NAME::DB for other apps. Default: DATABASE_URL')
-});
+export const pgOutliersOptionsSchema = z.strictObject(
+  {
+    app: z.string().describe('Target app name'),
+    num: z.number().optional().describe('Number of queries to show. Default: 10'),
+    truncate: z.boolean().optional().describe('Truncate queries to 40 chars'),
+    database: z
+      .string()
+      .optional()
+      .describe('Database identifier. Format: APP_NAME::DB for other apps. Default: DATABASE_URL')
+  },
+  rejectUnknownKeys('To reset the statistics, use pg_outliers_reset.')
+);
 
 export type PgOutliersOptions = z.infer<typeof pgOutliersOptionsSchema>;
 
@@ -144,8 +158,13 @@ export type PgCredentialsOptions = z.infer<typeof pgCredentialsOptionsSchema>;
  */
 export const pgKillOptionsSchema = z.object({
   app: z.string().describe('Target app name'),
-  pid: z.number().describe('Process ID to terminate'),
-  force: z.boolean().optional().describe('Force immediate termination'),
+  pid: z.number().describe('Process ID (pid) of the query, from pg_ps or pg_locks'),
+  force: z
+    .boolean()
+    .optional()
+    .describe(
+      'End the whole connection (pg_terminate_backend) instead of cancelling only the query (pg_cancel_backend)'
+    ),
   database: z
     .string()
     .optional()
@@ -223,25 +242,20 @@ export const registerPgPsqlTool = (server: McpServer, herokuRepl: HerokuREPL): v
     {
       ...toolMetadata('pg_psql'),
       description:
-        'Run SQL that can change data or schema: INSERT, UPDATE, DELETE, DDL, multiple statements, or a SQL file. For read-only queries, use pg_query. Confirm with the user before calling.',
-      inputSchema: pgPsqlOptionsSchema.shape
+        `Run SQL that can change data or schema: INSERT, UPDATE, DELETE, DDL, or several statements. Changes are committed and cannot be undone. For read-only queries, use pg_query. ${CONFIRMATION_COPY}`,
+      inputSchema: pgPsqlOptionsSchema
     },
     async (options: PgPsqlOptions): Promise<McpToolResponse> => {
-      // With neither, `pg:psql` opens an interactive session that never returns.
-      if (!options.command?.trim() && !options.file?.trim()) {
-        throw new Error('pg_psql needs either command or file.');
+      // With an empty command, `pg:psql` opens an interactive session that never returns.
+      if (!options.command.trim()) {
+        throw new Error('pg_psql needs a SQL command.');
       }
-      if (options.command) {
-        assertNoMetaCommand(options.command);
-      }
-      if (options.file) {
-        await assertSafeSqlFile(options.file);
-      }
+      const sql = toSingleLine(options.command, 'pg_psql');
+      assertNoMetaCommand(sql);
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_PSQL)
         .addFlags({
           app: options.app,
-          command: options.command?.replaceAll('\n', ' '),
-          file: options.file,
+          command: sql,
           credential: options.credential
         })
         .addPositionalArguments({ database: options.database })
@@ -266,14 +280,14 @@ export const registerPgQueryTool = (server: McpServer, herokuRepl: HerokuREPL): 
     {
       ...toolMetadata('pg_query'),
       description:
-        'Run one read-only SQL query (SELECT, WITH, SHOW, EXPLAIN, TABLE, VALUES) in a read-only transaction: inspect data, schema and query plans. Use pg_psql to change data or schema',
+        'Run one read-only SQL query (SELECT, WITH, SHOW, EXPLAIN, TABLE or VALUES) to inspect data, schema and query plans. It runs in a read-only transaction that is rolled back, and is cancelled after 10 seconds. Functions with effects outside the transaction, such as ending sessions, resetting statistics or dblink, are refused. Use pg_psql to change data or schema',
       inputSchema: pgQueryOptionsSchema.shape
     },
     async (options: PgQueryOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_PSQL)
         .addFlags({
           app: options.app,
-          command: toReadOnlyQuery(options.command.replaceAll('\n', ' ')),
+          command: toReadOnlyQuery(toSingleLine(options.command, 'pg_query')),
           credential: options.credential
         })
         .addPositionalArguments({ database: options.database })
@@ -296,7 +310,8 @@ export const registerPgInfoTool = (server: McpServer, herokuRepl: HerokuREPL): v
     'pg_info',
     {
       ...toolMetadata('pg_info'),
-      description: 'View database status: config, metrics, resources, health',
+      description:
+        'Show database details: plan, status, PostgreSQL version, data size, tables, connections and followers',
       inputSchema: pgInfoOptionsSchema.shape
     },
     async (options: PgInfoOptions): Promise<McpToolResponse> => {
@@ -324,7 +339,8 @@ export const registerPgPsTool = (server: McpServer, herokuRepl: HerokuREPL): voi
     'pg_ps',
     {
       ...toolMetadata('pg_ps'),
-      description: 'Monitor active queries: progress, resources, performance',
+      description:
+        'List running queries with their pid, state, user, source, time running and whether they are waiting',
       inputSchema: pgPsOptionsSchema.shape
     },
     async (options: PgPsOptions): Promise<McpToolResponse> => {
@@ -353,7 +369,8 @@ export const registerPgLocksTool = (server: McpServer, herokuRepl: HerokuREPL): 
     'pg_locks',
     {
       ...toolMetadata('pg_locks'),
-      description: 'Analyze locks: blocked queries, deadlocks, concurrency',
+      description:
+        'List queries holding exclusive locks, with their pid, table, transaction ID, whether the lock was granted, and age',
       inputSchema: pgLocksOptionsSchema.shape
     },
     async (options: PgLocksOptions): Promise<McpToolResponse> => {
@@ -383,8 +400,8 @@ export const registerPgOutliersTool = (server: McpServer, herokuRepl: HerokuREPL
     {
       ...toolMetadata('pg_outliers'),
       description:
-        'Find resource-heavy queries: performance, patterns, optimization. To clear the statistics, use pg_outliers_reset',
-      inputSchema: pgOutliersOptionsSchema.shape
+        'Show the queries with the longest total execution time, from pg_stat_statements: time, share of total, calls and I/O time. To clear the statistics, use pg_outliers_reset',
+      inputSchema: pgOutliersOptionsSchema
     },
     async (options: PgOutliersOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_OUTLIERS)
@@ -415,7 +432,7 @@ export const registerPgOutliersResetTool = (server: McpServer, herokuRepl: Herok
     {
       ...toolMetadata('pg_outliers_reset'),
       description:
-        'Reset the query statistics (pg_stat_statements) that pg_outliers reports on. The collected history is permanently deleted. Confirm with the user before calling.',
+        `Reset the query statistics (pg_stat_statements) that pg_outliers reports on. The collected history is permanently deleted. ${CONFIRMATION_COPY}`,
       inputSchema: pgOutliersResetOptionsSchema.shape
     },
     async (options: PgOutliersResetOptions): Promise<McpToolResponse> => {
@@ -472,7 +489,8 @@ export const registerPgKillTool = (server: McpServer, herokuRepl: HerokuREPL): v
     'pg_kill',
     {
       ...toolMetadata('pg_kill'),
-      description: `Stop processes: stuck queries, blocking transactions, runaway operations. ${CONFIRMATION_COPY}`,
+      description:
+        `Cancel a running query by pid, or with force end its connection. Its transaction is rolled back. ${CONFIRMATION_COPY}`,
       inputSchema: pgKillOptionsSchema.shape
     },
     async (options: PgKillOptions): Promise<McpToolResponse> => {
@@ -564,7 +582,7 @@ export const registerPgUpgradeTool = (server: McpServer, herokuRepl: HerokuREPL)
     {
       ...toolMetadata('pg_upgrade'),
       description:
-        'Upgrade the PostgreSQL version: schedule (prepare), test (dryrun), start (run) or cancel an upgrade. An upgrade cannot be undone. Confirm with the user before calling.',
+        `Upgrade the PostgreSQL version: schedule (prepare), test (dryrun), start (run) or cancel an upgrade. An upgrade cannot be undone. ${CONFIRMATION_COPY}`,
       inputSchema: pgUpgradeOptionsSchema.shape
     },
     async (options: PgUpgradeOptions): Promise<McpToolResponse> => {

@@ -36,7 +36,7 @@ export const registerListPrivateSpacesTool = (server: McpServer, herokuRepl: Her
     {
       ...toolMetadata('list_private_spaces'),
       description:
-        'Lists Heroku Private Spaces with CIDR blocks, regions, compliance and capacity details. JSON output supported.',
+        'List the Heroku Private Spaces you can access (name, team, region, state, generation, created date). JSON output has full space metadata.',
       inputSchema: listPrivateSpacesOptionsSchema.shape
     },
     async (options: ListPrivateSpacesOptions): Promise<McpToolResponse> => {

@@ -12,14 +12,8 @@ import { McpToolResponse } from '../utils/mcp-tool-response.js';
  * Schema for listing Heroku add-ons with filters
  */
 export const listAddonsOptionsSchema = z.object({
-  all: z
-    .boolean()
-    .optional()
-    .describe('List all add-ons across accessible apps. Overrides app param, shows full status'),
-  app: z
-    .string()
-    .optional()
-    .describe('Filter by app name. Shows add-ons and attachments. Uses Git remote default if omitted')
+  all: z.boolean().optional().describe('List add-ons for all accessible apps (no attachments). Overrides app'),
+  app: z.string().optional().describe('App whose add-ons and attachments to list. Uses Git remote default if omitted')
 });
 
 /**
@@ -38,7 +32,8 @@ export const registerListAddonsTool = (server: McpServer, herokuRepl: HerokuREPL
     'list_addons',
     {
       ...toolMetadata('list_addons'),
-      description: 'List add-ons: all apps or specific app, detailed metadata',
+      description:
+        'List the add-ons provisioned for a Heroku app (with attachments), or for all accessible apps. Shows plan, price and state.',
       inputSchema: listAddonsOptionsSchema.shape
     },
     async (options: ListAddonsOptions): Promise<McpToolResponse> => {
@@ -63,7 +58,7 @@ export const getAddonInfoOptionsSchema = z.object({
   app: z
     .string()
     .optional()
-    .describe('App context for add-on lookup. Required for attachment names. Uses Git remote default')
+    .describe('App context for lookup. Required for attachment names (e.g. DATABASE). Uses Git remote default')
 });
 
 /**
@@ -82,7 +77,7 @@ export const registerGetAddonInfoTool = (server: McpServer, herokuRepl: HerokuRE
     'get_addon_info',
     {
       ...toolMetadata('get_addon_info'),
-      description: 'Get add-on details: plan, state, billing',
+      description: 'Get add-on details: plan, price, state, owning app, attachments',
       inputSchema: getAddonInfoOptionsSchema.shape
     },
     async (options: GetAddonInfoOptions): Promise<McpToolResponse> => {
@@ -102,14 +97,19 @@ export const registerGetAddonInfoTool = (server: McpServer, herokuRepl: HerokuRE
  */
 export const createAddonOptionsSchema = z.object({
   app: z.string().describe('Target app for add-on. Must have write access. Region/space affects availability'),
-  as: z.string().optional().describe('Custom attachment name. Used for config vars prefix. Must be unique in app'),
+  as: z
+    .string()
+    .optional()
+    .describe(
+      'Name for the initial attachment, used as the config var prefix. If it names an existing attachment (e.g. DATABASE), that attachment is replaced'
+    ),
   name: z.string().optional().describe('Global add-on identifier. Must be unique across all Heroku add-ons'),
   serviceAndPlan: z.string().describe('Format: service_slug:plan_slug (e.g., heroku-postgresql:essential-0)'),
   confirm: z
     .string()
     .optional()
     .describe(
-      'App name, to confirm overwriting existing config vars or add-on attachments. The CLI asks for this only when the add-on would overwrite them. Set it only after the user agrees'
+      'App name. Pass it only after the user has approved overwriting the existing config vars or attachment the CLI warns about (e.g. `as` naming an existing attachment replaces it). The CLI asks only in that case; without this the call stalls at its prompt'
     )
 });
 
@@ -129,7 +129,8 @@ export const registerCreateAddonTool = (server: McpServer, herokuRepl: HerokuREP
     'create_addon',
     {
       ...toolMetadata('create_addon'),
-      description: `Create add-on: specify service, plan, custom names. ${CONFIRMATION_COPY}`,
+      description:
+        `Provision an add-on on an app (billed to the app owner per plan). Adds config vars and restarts the app when provisioning completes; returns before then (check get_addon_info). ${CONFIRMATION_COPY}`,
       inputSchema: createAddonOptionsSchema.shape
     },
     async (options: CreateAddonOptions): Promise<McpToolResponse> => {
@@ -153,10 +154,7 @@ export const registerCreateAddonTool = (server: McpServer, herokuRepl: HerokuREP
  * Schema for listing available add-on services.
  */
 export const listAddonServicesOptionsSchema = z.object({
-  json: z
-    .boolean()
-    .optional()
-    .describe('JSON output with sharing options and app generation support. Default: basic text')
+  json: z.boolean().optional().describe('JSON output with full service records. Default: table')
 });
 
 /**
@@ -175,7 +173,7 @@ export const registerListAddonServicesTool = (server: McpServer, herokuRepl: Her
     'list_addon_services',
     {
       ...toolMetadata('list_addon_services'),
-      description: 'List available add-on services and features',
+      description: 'List available add-on services (slug, name, state)',
       inputSchema: listAddonServicesOptionsSchema.shape
     },
     async (options: ListAddonServicesOptions): Promise<McpToolResponse> => {
@@ -196,7 +194,10 @@ export const registerListAddonServicesTool = (server: McpServer, herokuRepl: Her
  */
 export const listAddonPlansOptionsSchema = z.object({
   service: z.string().describe('Service slug (e.g., heroku-postgresql). Get from list_addon_services'),
-  json: z.boolean().optional().describe('JSON output with pricing, features, space compatibility. Default: text format')
+  json: z
+    .boolean()
+    .optional()
+    .describe('JSON output with full plan records. Default: table (slug, name, price, max price)')
 });
 
 /**
@@ -215,7 +216,7 @@ export const registerListAddonPlansTool = (server: McpServer, herokuRepl: Heroku
     'list_addon_plans',
     {
       ...toolMetadata('list_addon_plans'),
-      description: 'List service plans: features, pricing, availability',
+      description: 'List the plans for an add-on service, cheapest first, with price and default marker',
       inputSchema: listAddonPlansOptionsSchema.shape
     },
     async (options: ListAddonPlansOptions): Promise<McpToolResponse> => {

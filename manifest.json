@@ -36,42 +36,60 @@
     }
   },
   "tools": [
-    { "name": "list_apps", "description": "List all Heroku apps. Filter by personal, collaborator, team, or space." },
+    {
+      "name": "list_apps",
+      "description": "List Heroku apps you own or collaborate on. Filter by personal, team, or space, or include all teams."
+    },
     {
       "name": "get_app_info",
-      "description": "Get detailed information about an app, including configuration, dynos, and add-ons."
+      "description": "Get detailed information about an app, including owner, region, stack, dynos, add-ons, and collaborators."
     },
     { "name": "create_app", "description": "Create a new app with customizable settings for region, team, and space." },
-    { "name": "rename_app", "description": "Rename an existing app." },
+    { "name": "rename_app", "description": "Rename an existing app. Its default domain and Git URL change." },
     { "name": "deploy_to_heroku", "description": "Deploy projects to Heroku with an app.json configuration." },
     {
       "name": "deploy_one_off_dyno",
-      "description": "Execute code or commands in a sandboxed environment on a Heroku one-off dyno."
+      "description": "Run code or commands in a new one-off dyno of an existing app."
     },
     { "name": "ps_list", "description": "List all dynos for an app." },
-    { "name": "ps_scale", "description": "Scale the number of dynos up or down, or resize dynos." },
-    { "name": "ps_restart", "description": "Restart specific dynos, process types, or all dynos." },
+    {
+      "name": "ps_scale",
+      "description": "Scale the number of dynos up or down, or resize dynos. Omit the dyno argument to show the current formation."
+    },
+    {
+      "name": "ps_restart",
+      "description": "Restart a specific dyno, a process type, or all dynos. Briefly interrupts the affected dynos."
+    },
     { "name": "list_addons", "description": "List all add-ons for all apps or for a specific app." },
     { "name": "get_addon_info", "description": "Get detailed information about a specific add-on." },
-    { "name": "create_addon", "description": "Provision a new add-on for an app." },
-    { "name": "maintenance_on", "description": "Enable maintenance mode for an app." },
+    { "name": "create_addon", "description": "Provision a new add-on for an app. Billed to the app owner per plan." },
+    {
+      "name": "maintenance_on",
+      "description": "Enable maintenance mode for an app. Web requests get the maintenance page."
+    },
     { "name": "maintenance_off", "description": "Disable maintenance mode for an app." },
-    { "name": "get_app_logs", "description": "View application logs." },
-    { "name": "pipelines_create", "description": "Create a new pipeline." },
-    { "name": "pipelines_promote", "description": "Promote apps to the next stage in a pipeline." },
-    { "name": "pipelines_list", "description": "List available pipelines." },
-    { "name": "pipelines_info", "description": "Get detailed pipeline information." },
+    {
+      "name": "get_app_logs",
+      "description": "View an app's 100 most recent log lines, optionally filtered by dyno, process type, or source."
+    },
+    { "name": "pipelines_create", "description": "Create a new pipeline with an existing app as its first app." },
+    {
+      "name": "pipelines_promote",
+      "description": "Promote an app's current release to downstream apps in its pipeline (default: the next stage)."
+    },
+    { "name": "pipelines_list", "description": "List the pipelines you can access." },
+    { "name": "pipelines_info", "description": "Show a pipeline and its apps by stage." },
     { "name": "list_teams", "description": "List teams you belong to." },
-    { "name": "list_private_spaces", "description": "List available spaces." },
-    { "name": "pg_psql", "description": "Run SQL that changes data or schema, or a SQL file." },
+    { "name": "list_private_spaces", "description": "List the private spaces you can access." },
+    { "name": "pg_psql", "description": "Run SQL that changes data or schema." },
     { "name": "pg_query", "description": "Run a read-only SQL query in a read-only transaction." },
     { "name": "pg_info", "description": "Display detailed database information." },
-    { "name": "pg_ps", "description": "View active queries and execution details." },
-    { "name": "pg_locks", "description": "View database locks and identify blocking transactions." },
-    { "name": "pg_outliers", "description": "Identify resource-intensive queries." },
+    { "name": "pg_ps", "description": "View running queries and how long they have run." },
+    { "name": "pg_locks", "description": "View queries holding exclusive locks." },
+    { "name": "pg_outliers", "description": "Show the queries with the longest total execution time." },
     { "name": "pg_outliers_reset", "description": "Reset the query statistics pg_outliers reports." },
     { "name": "pg_credentials", "description": "List database credentials and their state." },
-    { "name": "pg_kill", "description": "Terminate specific database processes." },
+    { "name": "pg_kill", "description": "Cancel a query, or end its connection." },
     { "name": "pg_maintenance", "description": "Show database maintenance information." },
     { "name": "pg_backups", "description": "List database backups and schedules." },
     { "name": "pg_upgrade", "description": "Prepare, test, run or cancel a PostgreSQL version upgrade." }

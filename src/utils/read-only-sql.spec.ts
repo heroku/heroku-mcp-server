@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import { toReadOnlyQuery } from './read-only-sql.js';
 
+const PREFIX = 'BEGIN READ ONLY; SET LOCAL statement_timeout = 10000; SET LOCAL lock_timeout = 5000;';
+
 describe('toReadOnlyQuery', () => {
   describe('accepts a single read-only statement', () => {
     for (const sql of [
@@ -14,13 +16,13 @@ describe('toReadOnlyQuery', () => {
       'SELECT query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10'
     ]) {
       it(sql, () => {
-        expect(toReadOnlyQuery(sql)).to.equal(`BEGIN READ ONLY; ${sql}`);
+        expect(toReadOnlyQuery(sql)).to.equal(`${PREFIX} ${sql}`);
       });
     }
   });
 
   it('trims whitespace and drops one trailing semicolon', () => {
-    expect(toReadOnlyQuery('  SELECT 1 ;  ')).to.equal('BEGIN READ ONLY; SELECT 1');
+    expect(toReadOnlyQuery('  SELECT 1 ;  ')).to.equal(`${PREFIX} SELECT 1`);
   });
 
   it('refuses an empty query', () => {
@@ -80,6 +82,12 @@ describe('toReadOnlyQuery', () => {
       'SELECT pg_reload_conf()',
       "SELECT pg_drop_replication_slot('slot')",
       'WITH x AS (SELECT pg_terminate_backend(1)) SELECT * FROM x',
+      "SELECT ts_rewrite('a'::tsquery, 'SELECT ''a''::tsquery, ''b''::tsquery')",
+      'SELECT pg_advisory_lock(1)',
+      'SELECT pg_try_advisory_lock(1)',
+      'SELECT pg_advisory_xact_lock(1)',
+      "SELECT set_config('statement_timeout', '0', true)",
+      "SELECT * FROM pg_logical_slot_get_changes('slot', NULL, NULL)",
       "SELECT 'pg_terminate_backend'"
     ]) {
       it(sql, () => {
@@ -93,9 +101,16 @@ describe('toReadOnlyQuery', () => {
     expect(() => toReadOnlyQuery(String.raw`SELECT u&'\0041'`)).to.throw('Unicode-escaped');
   });
 
-  it('allows names that merely contain a blocked word', () => {
-    expect(toReadOnlyQuery('SELECT my_dblink_count FROM stats')).to.equal(
-      'BEGIN READ ONLY; SELECT my_dblink_count FROM stats'
-    );
+  describe('allows names that merely contain or resemble a blocked word', () => {
+    for (const sql of [
+      'SELECT my_dblink_count FROM stats',
+      'SELECT crosstab_report FROM reports',
+      'SELECT slot_name, active FROM pg_replication_slots',
+      'SELECT * FROM pg_stat_replication_slots'
+    ]) {
+      it(sql, () => {
+        expect(toReadOnlyQuery(sql)).to.equal(`${PREFIX} ${sql}`);
+      });
+    }
   });
 });

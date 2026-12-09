@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { stripVTControlCharacters } from 'node:util';
 import * as pjson from '../../package.json' with { type: 'json' };
 import { handleCliOutput } from '../utils/handle-cli-output.js';
 
@@ -272,8 +273,9 @@ export class HerokuREPL extends EventEmitter {
     // to subscribers because the CLI does provide
     // information on this stream. Output here does
     // not always indicate an error has occurred
+    // Not trimmed: trimming dropped the newline between stderr and the next stdout chunk.
     this.process.stderr?.on('data', (data: Buffer) => {
-      this.buffer += data.toString().trim();
+      this.buffer += data.toString();
     });
 
     // If the process was aborted, don't restart it
@@ -390,9 +392,12 @@ export class HerokuREPL extends EventEmitter {
    */
   private static timeoutMessage(timeout: number, output: string): string {
     let details =
-      `The command failed to complete in ${timeout}ms. ` +
-      'It may be waiting for input the MCP server cannot provide, such as a confirmation prompt.';
-    const printed = output.replace(COMMAND_BEGIN_RESULTS_MESSAGE, '').trim();
+      `The command printed nothing for ${timeout}ms, so the MCP server stopped waiting and restarted the Heroku CLI. ` +
+      'It may have been waiting for input the server cannot provide, such as a confirmation prompt. If so, pass the ' +
+      "tool parameter that answers it (for example confirm) rather than following the CLI's instructions. " +
+      'It may also have still been running, so its outcome is unknown: check the current state before retrying a ' +
+      'command that changes something.';
+    const printed = stripVTControlCharacters(output.replace(COMMAND_BEGIN_RESULTS_MESSAGE, '')).trim();
     if (printed) {
       const tail =
         printed.length > MAX_TIMEOUT_OUTPUT_LENGTH ? `…${printed.slice(-MAX_TIMEOUT_OUTPUT_LENGTH)}` : printed;
@@ -415,6 +420,10 @@ export class HerokuREPL extends EventEmitter {
     if (this.commandQueue.length === 0) {
       this.pauseQueue();
       this.scheduleIdleTimeout();
+    } else if (!this.isReady) {
+      // The timeout restarted the process. Bound the wait for the next queued command too, in
+      // case the new process never becomes ready; dispatch re-arms the timer once it does.
+      this.setCommandTimeout();
     }
   }
 

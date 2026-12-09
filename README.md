@@ -297,58 +297,59 @@ Generate a Heroku authorization token with one of these methods:
 
 ### Application Management
 
-- `list_apps` - List all Heroku apps. You can filter apps by personal, collaborator, team, or space.
-- `get_app_info` - Get detailed information about an app, including its configuration, dynos, and add-ons.
+- `list_apps` - List Heroku apps you own or collaborate on. You can filter by personal, team, or space, or include all
+  teams.
+- `get_app_info` - Get detailed information about an app, including its owner, region, stack, dynos, add-ons, and
+  collaborators.
 - `create_app` - Create a new app with customizable settings for region, team, and space.
-- `rename_app` - Rename an existing app.
-- `transfer_app` - Transfer ownership of an app to another user or team.
+- `rename_app` - Rename an existing app. Its default domain and Git URL change.
 - `deploy_to_heroku` - Deploy projects to Heroku with an `app.json` configuration, supporting team deployments, private
   spaces, and environment setups.
-- `deploy_one_off_dyno` - Execute code or commands in a sandboxed environment on a Heroku one-off dyno. Supports file
-  creation, network access, environment variables, and automatic cleanup. Ideal for running scripts, tests, or temporary
-  workloads.
+- `deploy_one_off_dyno` - Run code or commands in a new one-off dyno of an existing app, with the app's deployed code
+  and config vars. Supports file creation and network access. The dyno is billed while it runs.
 
 ### Process & Dyno Management
 
 - `ps_list` - List all dynos for an app.
-- `ps_scale` - Scale the number of dynos up or down, or resize dynos.
-- `ps_restart` - Restart specific dynos, process types, or all dynos.
+- `ps_scale` - Scale the number of dynos up or down, or resize dynos. Omit the dyno argument to show the current
+  formation.
+- `ps_restart` - Restart a specific dyno, a process type, or all dynos. Briefly interrupts the affected dynos.
 
 ### Add-ons
 
 - `list_addons` - List all add-ons for all apps or for a specific app.
 - `get_addon_info` - Get detailed information about a specific add-on.
-- `create_addon` - Provision a new add-on for an app.
+- `create_addon` - Provision a new add-on for an app. Billed to the app owner per plan.
 
 ### Maintenance & Logs
 
-- `maintenance_on` - Enable maintenance mode for an app.
+- `maintenance_on` - Enable maintenance mode for an app. Web requests get the maintenance page.
 - `maintenance_off` - Disable maintenance mode for an app.
-- `get_app_logs` - View application logs.
+- `get_app_logs` - View an app's 100 most recent log lines, optionally filtered by dyno, process type, or source.
 
 ### Pipeline Management
 
-- `pipelines_create` - Create a new pipeline.
-- `pipelines_promote` - Promote apps to the next stage in a pipeline.
-- `pipelines_list` - List available pipelines.
-- `pipelines_info` - Get detailed pipeline information.
+- `pipelines_create` - Create a new pipeline with an existing app as its first app.
+- `pipelines_promote` - Promote an app's current release to downstream apps in its pipeline (default: the next stage).
+- `pipelines_list` - List the pipelines you can access.
+- `pipelines_info` - Show a pipeline and its apps by stage.
 
 ### Team & Space Management
 
 - `list_teams` - List teams you belong to.
-- `list_private_spaces` - List available spaces.
+- `list_private_spaces` - List the private spaces you can access.
 
 ### PostgreSQL Database Management
 
-- `pg_psql` - Run SQL that changes data or schema, or a SQL file.
+- `pg_psql` - Run SQL that changes data or schema.
 - `pg_query` - Run a read-only SQL query in a read-only transaction.
 - `pg_info` - Display detailed database information.
-- `pg_ps` - View active queries and execution details.
-- `pg_locks` - View database locks and identify blocking transactions.
-- `pg_outliers` - Identify resource-intensive queries.
+- `pg_ps` - View running queries and how long they have run.
+- `pg_locks` - View queries holding exclusive locks.
+- `pg_outliers` - Show the queries with the longest total execution time.
 - `pg_outliers_reset` - Reset the query statistics `pg_outliers` reports.
 - `pg_credentials` - List database credentials and their state.
-- `pg_kill` - Terminate specific database processes.
+- `pg_kill` - Cancel a query, or end its connection.
 - `pg_maintenance` - Show database maintenance information. Requires Heroku CLI 11.0.0 or later.
 - `pg_backups` - List database backups and schedules.
 - `pg_upgrade` - Prepare, test, run or cancel a PostgreSQL version upgrade.

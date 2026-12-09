@@ -105,7 +105,7 @@ describe('HerokuREPL', () => {
       setTimeout(() => mockProcess.stdout.emit('data', 'This is taking too long...\n'), 600);
 
       const result = await commandPromise;
-      expect(result).to.include('The command failed to complete in 500ms');
+      expect(result).to.include('The command printed nothing for 500ms');
     });
 
     // A command stuck on a CLI prompt prints the prompt and then stalls; the model needs that text.
@@ -120,9 +120,35 @@ describe('HerokuREPL', () => {
       const result = await commandPromise;
       expect(result).to.match(/^<<<ERROR>>>/);
       expect(result).to.match(/<<<END ERROR>>>$/);
-      expect(result).to.include('The command failed to complete in 500ms');
+      expect(result).to.include('The command printed nothing for 500ms');
       expect(result).to.include('Output before the timeout:\nTo proceed, type myapp');
       expect(result).to.not.include('<<<BEGIN RESULTS>>>');
+    });
+
+    it('says the outcome of a timed-out command is unknown', async () => {
+      const result = await repl.executeCommand('pg:upgrade:run --app=myapp');
+      expect(result).to.include('outcome is unknown');
+      expect(result).to.include('check the current state before retrying');
+    });
+
+    it('strips terminal color codes from the output before a timeout', async () => {
+      const commandPromise = repl.executeCommand('addons:create heroku-redis:mini --app=myapp');
+
+      setTimeout(() => mockProcess.stderr.emit('data', '\u001B[33mTo proceed, type myapp\u001B[39m'), 50);
+
+      const result = await commandPromise;
+      expect(result).to.include('Output before the timeout:\nTo proceed, type myapp\n');
+      expect(result).to.not.include('\u001B');
+    });
+
+    it('keeps the line break between stderr and stdout', async () => {
+      const commandPromise = repl.executeCommand('apps');
+
+      setTimeout(() => mockProcess.stderr.emit('data', 'Warning message\n'));
+      setTimeout(() => mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>'));
+
+      const result = await commandPromise;
+      expect(result).to.include('Warning message\nCommand output');
     });
 
     it('keeps only the end of long output from a timed-out command', async () => {
@@ -133,7 +159,7 @@ describe('HerokuREPL', () => {
       const result = await commandPromise;
       expect(result).to.include('…');
       expect(result).to.include('PROMPT');
-      expect(result.length).to.be.lessThan(2400);
+      expect(result.length).to.be.lessThan(2700);
     });
   });
 
@@ -489,7 +515,26 @@ describe('HerokuREPL', () => {
 
       // Never emit 'heroku >': the process is up but never ready to dispatch.
       const result = await r.executeCommand('apps');
-      expect(result).to.include('The command failed to complete in 500ms');
+      expect(result).to.include('The command printed nothing for 500ms');
+
+      r[Symbol.dispose]();
+    });
+
+    it('settles a queued command if the process restarted by a timeout never becomes ready', async () => {
+      repl[Symbol.dispose]();
+
+      const r = new HerokuREPL(300, 0);
+      r['initializeProcess']();
+      void (async () => {
+        for await (const command of r) {
+          // drain
+        }
+      })();
+
+      const first = r.executeCommand('apps');
+      const second = r.executeCommand('addons');
+      expect(await first).to.include('The command printed nothing for 300ms');
+      expect(await second).to.include('The command printed nothing for 300ms');
 
       r[Symbol.dispose]();
     });
