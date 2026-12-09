@@ -340,16 +340,18 @@ Generate a Heroku authorization token with one of these methods:
 
 ### PostgreSQL Database Management
 
-- `pg_psql` - Execute SQL queries against the Heroku PostgreSQL database.
+- `pg_psql` - Run SQL that changes data or schema, or a SQL file.
+- `pg_query` - Run a read-only SQL query in a read-only transaction.
 - `pg_info` - Display detailed database information.
 - `pg_ps` - View active queries and execution details.
 - `pg_locks` - View database locks and identify blocking transactions.
 - `pg_outliers` - Identify resource-intensive queries.
+- `pg_outliers_reset` - Reset the query statistics `pg_outliers` reports.
 - `pg_credentials` - List database credentials and their state.
 - `pg_kill` - Terminate specific database processes.
 - `pg_maintenance` - Show database maintenance information. Requires Heroku CLI 11.0.0 or later.
 - `pg_backups` - List database backups and schedules.
-- `pg_upgrade` - Upgrade PostgreSQL to a newer version.
+- `pg_upgrade` - Prepare, test, run or cancel a PostgreSQL version upgrade.
 
 ## Debugging
 

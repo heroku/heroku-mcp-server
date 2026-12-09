@@ -107,6 +107,34 @@ describe('HerokuREPL', () => {
       const result = await commandPromise;
       expect(result).to.include('The command failed to complete in 500ms');
     });
+
+    // A command stuck on a CLI prompt prints the prompt and then stalls; the model needs that text.
+    it('returns the output printed before a timeout, marked as an error', async () => {
+      const commandPromise = repl.executeCommand('addons:create heroku-redis:mini --app=myapp');
+
+      setTimeout(() => {
+        mockProcess.stdout.emit('data', '<<<BEGIN RESULTS>>>\n');
+        mockProcess.stderr.emit('data', 'To proceed, type myapp or re-run this command with --confirm myapp');
+      }, 50);
+
+      const result = await commandPromise;
+      expect(result).to.match(/^<<<ERROR>>>/);
+      expect(result).to.match(/<<<END ERROR>>>$/);
+      expect(result).to.include('The command failed to complete in 500ms');
+      expect(result).to.include('Output before the timeout:\nTo proceed, type myapp');
+      expect(result).to.not.include('<<<BEGIN RESULTS>>>');
+    });
+
+    it('keeps only the end of long output from a timed-out command', async () => {
+      const commandPromise = repl.executeCommand('logs --tail');
+
+      setTimeout(() => mockProcess.stdout.emit('data', `${'x'.repeat(5000)}PROMPT`), 50);
+
+      const result = await commandPromise;
+      expect(result).to.include('…');
+      expect(result).to.include('PROMPT');
+      expect(result.length).to.be.lessThan(2400);
+    });
   });
 
   describe('stdin protocol', () => {

@@ -63,15 +63,17 @@
     { "name": "pipelines_info", "description": "Get detailed pipeline information." },
     { "name": "list_teams", "description": "List teams you belong to." },
     { "name": "list_private_spaces", "description": "List available spaces." },
-    { "name": "pg_psql", "description": "Execute SQL queries against the Heroku PostgreSQL database." },
+    { "name": "pg_psql", "description": "Run SQL that changes data or schema, or a SQL file." },
+    { "name": "pg_query", "description": "Run a read-only SQL query in a read-only transaction." },
     { "name": "pg_info", "description": "Display detailed database information." },
     { "name": "pg_ps", "description": "View active queries and execution details." },
     { "name": "pg_locks", "description": "View database locks and identify blocking transactions." },
     { "name": "pg_outliers", "description": "Identify resource-intensive queries." },
+    { "name": "pg_outliers_reset", "description": "Reset the query statistics pg_outliers reports." },
     { "name": "pg_credentials", "description": "List database credentials and their state." },
     { "name": "pg_kill", "description": "Terminate specific database processes." },
     { "name": "pg_maintenance", "description": "Show database maintenance information." },
     { "name": "pg_backups", "description": "List database backups and schedules." },
-    { "name": "pg_upgrade", "description": "Upgrade PostgreSQL to a newer version." }
+    { "name": "pg_upgrade", "description": "Prepare, test, run or cancel a PostgreSQL version upgrade." }
   ]
 }

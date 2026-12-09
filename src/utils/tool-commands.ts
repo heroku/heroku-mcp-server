@@ -36,7 +36,10 @@ export const TOOL_COMMAND_MAP = {
   PG_CREDENTIALS: 'pg:credentials',
   PG_KILL: 'pg:kill',
   PG_BACKUPS: 'pg:backups',
-  PG_UPGRADE: 'pg:upgrade',
+  PG_UPGRADE_PREPARE: 'pg:upgrade:prepare',
+  PG_UPGRADE_RUN: 'pg:upgrade:run',
+  PG_UPGRADE_DRYRUN: 'pg:upgrade:dryrun',
+  PG_UPGRADE_CANCEL: 'pg:upgrade:cancel',
 
   // Data add-on maintenance (replaces the removed pg:maintenance)
   DATA_MAINTENANCES: 'data:maintenances',

@@ -104,7 +104,13 @@ export const createAddonOptionsSchema = z.object({
   app: z.string().describe('Target app for add-on. Must have write access. Region/space affects availability'),
   as: z.string().optional().describe('Custom attachment name. Used for config vars prefix. Must be unique in app'),
   name: z.string().optional().describe('Global add-on identifier. Must be unique across all Heroku add-ons'),
-  serviceAndPlan: z.string().describe('Format: service_slug:plan_slug (e.g., heroku-postgresql:essential-0)')
+  serviceAndPlan: z.string().describe('Format: service_slug:plan_slug (e.g., heroku-postgresql:essential-0)'),
+  confirm: z
+    .string()
+    .optional()
+    .describe(
+      'App name, to confirm overwriting existing config vars or add-on attachments. The CLI asks for this only when the add-on would overwrite them. Set it only after the user agrees'
+    )
 });
 
 /**
@@ -131,7 +137,8 @@ export const registerCreateAddonTool = (server: McpServer, herokuRepl: HerokuREP
         .addFlags({
           app: options.app,
           as: options.as,
-          name: options.name
+          name: options.name,
+          confirm: options.confirm
         })
         .addPositionalArguments({ 'service:plan': options.serviceAndPlan })
         .build();

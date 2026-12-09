@@ -18,11 +18,13 @@
  *
  * Rubric (mcp-core's, plus the "arbitrary code or SQL" clause): `readOnlyHint:
  * true` only when no input can change state. A tool that can mutate state
- * through any input (e.g. `ps_scale` with a `dyno` argument, `pg_outliers` with
- * `reset`) is not read-only. `destructiveHint: true` means the tool can delete a
- * resource or data, modify one in a way that can break or interrupt it
- * (overwrite, outage, rename, production change), run arbitrary code or SQL
- * against it, or incur charges. All other mutating tools are `false`.
+ * through any input (e.g. `ps_scale` with a `dyno` argument) is not read-only.
+ * Where a read is common, split the write into its own tool (`pg_query` and
+ * `pg_psql`, `pg_outliers` and `pg_outliers_reset`). `destructiveHint: true`
+ * means the tool can delete a resource or data, modify one in a way that can
+ * break or interrupt it (overwrite, outage, rename, production change), run
+ * arbitrary code or SQL against it, or incur charges. All other mutating tools
+ * are `false`.
  *
  * Every entry states both `readOnlyHint` and `destructiveHint`, including
  * `destructiveHint: false` on read-only tools. That is stricter than mcp-core,
@@ -87,19 +89,23 @@ export const TOOL_ANNOTATIONS = {
   list_addon_plans: { title: 'List add-on plans', readOnlyHint: true, destructiveHint: false },
 
   // Heroku Postgres
-  // Runs arbitrary SQL, including DDL and DELETE, so it cannot honestly be read-only.
-  pg_psql: { title: 'Run a SQL query', readOnlyHint: false, destructiveHint: true },
+  // Runs arbitrary SQL, including DDL and DELETE, and SQL files, so it cannot honestly be read-only.
+  pg_psql: { title: 'Run a SQL statement', readOnlyHint: false, destructiveHint: true },
+  // One SELECT-like statement in a `BEGIN READ ONLY` transaction; see `toReadOnlyQuery`.
+  pg_query: { title: 'Run a read-only SQL query', readOnlyHint: true, destructiveHint: false },
   pg_info: { title: 'Get database info', readOnlyHint: true, destructiveHint: false },
   pg_ps: { title: 'List active queries', readOnlyHint: true, destructiveHint: false },
   pg_locks: { title: 'List database locks', readOnlyHint: true, destructiveHint: false },
-  // `reset: true` permanently clears pg_stat_statements, the history the tool reports on.
-  pg_outliers: { title: 'Find slow queries', readOnlyHint: false, destructiveHint: true },
+  pg_outliers: { title: 'Find slow queries', readOnlyHint: true, destructiveHint: false },
+  // Permanently clears pg_stat_statements, the history pg_outliers reports on.
+  pg_outliers_reset: { title: 'Reset query statistics', readOnlyHint: false, destructiveHint: true },
   // `pg:credentials` with no subcommand only lists credentials and their state.
   pg_credentials: { title: 'List database credentials', readOnlyHint: true, destructiveHint: false },
   pg_kill: { title: 'Stop a database query', readOnlyHint: false, destructiveHint: true },
   // `data:maintenances` (and `:info`) and `pg:backups` with no subcommand only report status.
   pg_maintenance: { title: 'Get database maintenance info', readOnlyHint: true, destructiveHint: false },
   pg_backups: { title: 'List database backups', readOnlyHint: true, destructiveHint: false },
+  // Every action schedules, starts or cancels a version upgrade, or creates a temporary follower.
   pg_upgrade: { title: 'Upgrade PostgreSQL version', readOnlyHint: false, destructiveHint: true },
 
   // Dynos. `ps_scale` without `dyno` only reports the formation, but with it can scale to zero

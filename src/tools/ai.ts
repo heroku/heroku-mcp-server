@@ -46,7 +46,13 @@ export const provisionAiModelOptionsSchema = z.object({
   as: z
     .string()
     .optional()
-    .describe('Alias for the model resource when attaching to the app. Randomly generated if not provided.')
+    .describe('Alias for the model resource when attaching to the app. Randomly generated if not provided.'),
+  confirm: z
+    .string()
+    .optional()
+    .describe(
+      'App name, to confirm overwriting existing config vars or add-on aliases. The CLI asks for this only when the add-on would overwrite them. Set it only after the user agrees'
+    )
 });
 
 /**
@@ -73,7 +79,8 @@ export const registerProvisionAiModelTool = (server: McpServer, herokuRepl: Hero
         .addPositionalArguments({ modelName: options.modelName })
         .addFlags({
           app: options.app,
-          as: options.as
+          as: options.as,
+          confirm: options.confirm
         })
         .build();
 

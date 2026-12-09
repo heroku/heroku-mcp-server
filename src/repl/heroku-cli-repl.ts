@@ -5,6 +5,9 @@ import { handleCliOutput } from '../utils/handle-cli-output.js';
 
 type CommandQueueItem = { command: string; promise: Promise<string>; resolver: (value: string) => void };
 const COMMAND_END_RESULTS_MESSAGE = '<<<END RESULTS>>>';
+const COMMAND_BEGIN_RESULTS_MESSAGE = '<<<BEGIN RESULTS>>>';
+// How much of a timed-out command's output to return, from the end, where a prompt would be.
+const MAX_TIMEOUT_OUTPUT_LENGTH = 2000;
 const READY_MESSAGE = 'heroku >';
 const VERSION = pjson.default.version;
 
@@ -361,6 +364,10 @@ export class HerokuREPL extends EventEmitter {
   private setCommandTimeout(): void {
     clearTimeout(this.commandTimeoutId);
     this.commandTimeoutId = setTimeout(() => {
+      // Keep what the command printed before restarting: a command that stalls is usually
+      // waiting on a CLI prompt (e.g. "type <app> or re-run with --confirm <app>"), and the
+      // prompt text tells the model what input the tool needs.
+      const output = this.isProcessingCommand ? this.buffer : '';
       // If a timeout occurs, we need to restart the process
       // in case it's in a bad state or an error occurred
       // that we can't recover from
@@ -369,8 +376,29 @@ export class HerokuREPL extends EventEmitter {
       // marker through handleOutput: the latter only resolves when a command is
       // actively processing, so a command that was queued but never dispatched
       // (the process spawned but never printed the prompt) would hang.
-      this.failHeadCommand(`The command failed to complete in ${this.commandTimeout}ms`);
+      this.failHeadCommand(HerokuREPL.timeoutMessage(this.commandTimeout, output));
     }, this.commandTimeout);
+  }
+
+  /**
+   * Builds the error result for a command that timed out. It carries the error markers so
+   * `handleCliOutput` reports it as an error rather than as the command's output.
+   *
+   * @param timeout the command timeout in ms
+   * @param output what the command printed before it timed out
+   * @returns the error text to resolve the command with
+   */
+  private static timeoutMessage(timeout: number, output: string): string {
+    let details =
+      `The command failed to complete in ${timeout}ms. ` +
+      'It may be waiting for input the MCP server cannot provide, such as a confirmation prompt.';
+    const printed = output.replace(COMMAND_BEGIN_RESULTS_MESSAGE, '').trim();
+    if (printed) {
+      const tail =
+        printed.length > MAX_TIMEOUT_OUTPUT_LENGTH ? `…${printed.slice(-MAX_TIMEOUT_OUTPUT_LENGTH)}` : printed;
+      details += `\nOutput before the timeout:\n${tail}`;
+    }
+    return `<<<ERROR>>>\n${details}\n<<<END ERROR>>>`;
   }
 
   /**

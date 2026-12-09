@@ -117,6 +117,27 @@ describe('CommandBuilder', () => {
         /Invalid argument value for "new_name"/
       );
     });
+
+    // The CLI REPL drops the `--` separator, so a flag-like positional would reach oclif as a flag.
+    for (const value of [
+      '--addons=heroku-postgresql:premium-9',
+      '-b=https://example.com/buildpack',
+      '-m',
+      ' --reset'
+    ]) {
+      it(`rejects the flag-like positional value ${JSON.stringify(value)}`, () => {
+        const builder = new CommandBuilder(TOOL_COMMAND_MAP.CREATE_APP);
+        expect(() => builder.addPositionalArguments({ app: value })).to.throw(
+          /Invalid argument value for "app": values must not start with "-"/
+        );
+      });
+    }
+
+    it('allows dashes after the first character', () => {
+      const builder = new CommandBuilder(TOOL_COMMAND_MAP.CREATE_APP);
+      builder.addPositionalArguments({ app: 'my-app--staging' });
+      expect(builder.build()).to.equal("apps:create -- 'my-app--staging'");
+    });
   });
 
   describe('build', () => {
