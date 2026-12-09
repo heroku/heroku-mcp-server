@@ -3,7 +3,9 @@
  * `@heroku/mcp-core`'s `TOOL_ANNOTATIONS` (the table behind the remote Heroku
  * MCP connector). Each entry declares the tool's `title` and the standard MCP
  * hints. Clients use the hints to decide how to approve a call (e.g. prompting
- * before a `destructiveHint: true` tool); the server does not gate calls itself.
+ * before a `destructiveHint: true` tool). The hints and `CONFIRMATION_COPY` are
+ * advisory: the server does not gate calls itself, and a model that has been
+ * prompt-injected can ignore the copy.
  *
  * Spec (MCP 2025-06-18 and later) defaults when a hint is omitted:
  *   - readOnlyHint: false
@@ -12,18 +14,25 @@
  *   - openWorldHint: true
  * so a tool that states nothing is treated as a destructive write.
  *
- * Rubric: `readOnlyHint: true` only when no input can change state. A tool that
- * can mutate state through any input (e.g. `ps_scale` with a `dyno` argument,
- * `pg_outliers` with `reset`) is not read-only. `destructiveHint: true` means the
- * tool can delete a resource, modify one in a way that can break or interrupt it
+ * Rubric (mcp-core's, plus the "arbitrary code or SQL" clause): `readOnlyHint:
+ * true` only when no input can change state. A tool that can mutate state
+ * through any input (e.g. `ps_scale` with a `dyno` argument, `pg_outliers` with
+ * `reset`) is not read-only. `destructiveHint: true` means the tool can delete a
+ * resource or data, modify one in a way that can break or interrupt it
  * (overwrite, outage, rename, production change), run arbitrary code or SQL
  * against it, or incur charges. All other mutating tools are `false`.
  *
- * Every entry states both `readOnlyHint` and `destructiveHint` (Anthropic's
- * Connectors Directory and OpenAI's app directory both want explicit booleans),
- * and every destructive tool's description includes `CONFIRMATION_COPY`.
- * `openWorldHint` and `idempotentHint` are left at their spec defaults, as in
- * mcp-core.
+ * Every entry states both `readOnlyHint` and `destructiveHint`, including
+ * `destructiveHint: false` on read-only tools. That is stricter than mcp-core,
+ * which lets read-only rows omit it, but Anthropic's Connectors Directory and
+ * OpenAI's app directory both want explicit booleans. Every destructive tool's
+ * description includes `CONFIRMATION_COPY`.
+ *
+ * `openWorldHint` is left at its default (`true`): every tool talks to the
+ * Heroku platform, an external system, so stating it would add nothing.
+ * `idempotentHint` is left at its default (`false`) because few tools are
+ * safely repeatable and a wrong `true` would invite blind retries. mcp-core
+ * leaves both unset too.
  *
  * Adding a tool means adding one row here and registering it with
  * `...toolMetadata('<name>')`.
@@ -81,13 +90,12 @@ export const TOOL_ANNOTATIONS = {
   pg_info: { title: 'Get database info', readOnlyHint: true, destructiveHint: false },
   pg_ps: { title: 'List active queries', readOnlyHint: true, destructiveHint: false },
   pg_locks: { title: 'List database locks', readOnlyHint: true, destructiveHint: false },
-  // `reset: true` clears pg_stat_statements, so the tool mutates; the stats are diagnostic data,
-  // and clearing them neither breaks nor interrupts the database.
-  pg_outliers: { title: 'Find slow queries', readOnlyHint: false, destructiveHint: false },
+  // `reset: true` permanently clears pg_stat_statements, the history the tool reports on.
+  pg_outliers: { title: 'Find slow queries', readOnlyHint: false, destructiveHint: true },
   // `pg:credentials` with no subcommand only lists credentials and their state.
   pg_credentials: { title: 'List database credentials', readOnlyHint: true, destructiveHint: false },
   pg_kill: { title: 'Stop a database query', readOnlyHint: false, destructiveHint: true },
-  // `pg:maintenance` and `pg:backups` with no subcommand only report status.
+  // `data:maintenances` (and `:info`) and `pg:backups` with no subcommand only report status.
   pg_maintenance: { title: 'Get database maintenance info', readOnlyHint: true, destructiveHint: false },
   pg_backups: { title: 'List database backups', readOnlyHint: true, destructiveHint: false },
   pg_upgrade: { title: 'Upgrade PostgreSQL version', readOnlyHint: false, destructiveHint: true },
@@ -103,7 +111,6 @@ export const TOOL_ANNOTATIONS = {
   pipelines_promote: { title: 'Promote a pipeline', readOnlyHint: false, destructiveHint: true },
   pipelines_list: { title: 'List pipelines', readOnlyHint: true, destructiveHint: false },
   pipelines_info: { title: 'Get pipeline info', readOnlyHint: true, destructiveHint: false },
-  pipelines: { title: 'List pipelines', readOnlyHint: true, destructiveHint: false },
 
   // Deployment
   // Releases new code to an existing app or creates billed resources from app.json.

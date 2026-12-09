@@ -112,14 +112,16 @@ export const pgKillOptionsSchema = z.object({
 export type PgKillOptions = z.infer<typeof pgKillOptionsSchema>;
 
 /**
- * Schema for managing database maintenance.
+ * Schema for viewing database maintenance.
  */
 export const pgMaintenanceOptionsSchema = z.object({
   app: z.string().describe('Target app name'),
   database: z
     .string()
     .optional()
-    .describe('Database identifier. Format: APP_NAME::DB for other apps. Default: DATABASE_URL')
+    .describe(
+      'Database add-on, attachment or config var, e.g. DATABASE. Shows its most recent maintenance. Default: list maintenances for all data add-ons'
+    )
 });
 
 export type PgMaintenanceOptions = z.infer<typeof pgMaintenanceOptionsSchema>;
@@ -277,7 +279,8 @@ export const registerPgOutliersTool = (server: McpServer, herokuRepl: HerokuREPL
     'pg_outliers',
     {
       ...toolMetadata('pg_outliers'),
-      description: 'Find resource-heavy queries: performance, patterns, optimization',
+      description:
+        'Find resource-heavy queries: performance, patterns, optimization. `reset` permanently clears the collected query statistics. Confirm with the user before calling.',
       inputSchema: pgOutliersOptionsSchema.shape
     },
     async (options: PgOutliersOptions): Promise<McpToolResponse> => {
@@ -308,7 +311,7 @@ export const registerPgCredentialsTool = (server: McpServer, herokuRepl: HerokuR
     'pg_credentials',
     {
       ...toolMetadata('pg_credentials'),
-      description: 'Manage access: credentials, permissions, security, monitoring',
+      description: 'List database credentials and their state. Does not show passwords or connection URLs',
       inputSchema: pgCredentialsOptionsSchema.shape
     },
     async (options: PgCredentialsOptions): Promise<McpToolResponse> => {
@@ -359,7 +362,9 @@ export const registerPgKillTool = (server: McpServer, herokuRepl: HerokuREPL): v
 };
 
 /**
- * Registers the pg:maintenance tool with the MCP server.
+ * Registers the pg_maintenance tool with the MCP server. The CLI removed `pg:maintenance`; this uses
+ * `data:maintenances` to list maintenances for every data add-on on the app, or
+ * `data:maintenances:info` for one database.
  *
  * @param server - The MCP server instance to register the tool with
  * @param herokuRepl - The Heroku REPL instance for executing commands
@@ -369,16 +374,16 @@ export const registerPgMaintenanceTool = (server: McpServer, herokuRepl: HerokuR
     'pg_maintenance',
     {
       ...toolMetadata('pg_maintenance'),
-      description: 'Track maintenance: windows, schedules, progress, planning',
+      description: 'View data add-on maintenance: windows, schedules, status, required-by dates',
       inputSchema: pgMaintenanceOptionsSchema.shape
     },
     async (options: PgMaintenanceOptions): Promise<McpToolResponse> => {
-      const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_MAINTENANCE)
-        .addFlags({
-          app: options.app
-        })
-        .addPositionalArguments({ database: options.database })
-        .build();
+      const command = options.database
+        ? new CommandBuilder(TOOL_COMMAND_MAP.DATA_MAINTENANCE_INFO)
+            .addFlags({ app: options.app })
+            .addPositionalArguments({ database: options.database })
+            .build()
+        : new CommandBuilder(TOOL_COMMAND_MAP.DATA_MAINTENANCES).addFlags({ app: options.app }).build();
 
       const output = await herokuRepl.executeCommand(command);
       return handleCliOutput(output);
@@ -397,7 +402,7 @@ export const registerPgBackupsTool = (server: McpServer, herokuRepl: HerokuREPL)
     'pg_backups',
     {
       ...toolMetadata('pg_backups'),
-      description: 'Manage backups: schedules, status, verification, recovery',
+      description: 'List database backups, restores and backup schedules',
       inputSchema: pgBackupsOptionsSchema.shape
     },
     async (options: PgBackupsOptions): Promise<McpToolResponse> => {

@@ -50,15 +50,6 @@ export const pipelinesInfoOptionsSchema = z.object({
 export type PipelinesInfoOptions = z.infer<typeof pipelinesInfoOptionsSchema>;
 
 /**
- * Schema for the base pipelines command.
- */
-export const pipelinesOptionsSchema = z.object({
-  json: z.boolean().optional().describe('Enable JSON output')
-});
-
-export type PipelinesOptions = z.infer<typeof pipelinesOptionsSchema>;
-
-/**
  * Registers the pipelines:create tool with the MCP server.
  *
  * @param server - The MCP server instance.
@@ -164,33 +155,6 @@ export const registerPipelinesInfoTool = (server: McpServer, herokuRepl: HerokuR
           json: options.json
         })
         .addPositionalArguments({ pipeline: options.pipeline })
-        .build();
-
-      const output = await herokuRepl.executeCommand(command);
-      return handleCliOutput(output);
-    }
-  );
-};
-
-/**
- * Registers the base pipelines tool with the MCP server.
- *
- * @param server - The MCP server instance.
- * @param herokuRepl - The Heroku REPL instance.
- */
-export const registerPipelinesTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.registerTool(
-    'pipelines',
-    {
-      ...toolMetadata('pipelines'),
-      description: 'Lists and manages Heroku pipelines with configuration visibility',
-      inputSchema: pipelinesOptionsSchema.shape
-    },
-    async (options: PipelinesOptions): Promise<McpToolResponse> => {
-      const command = new CommandBuilder('pipelines')
-        .addFlags({
-          json: options.json
-        })
         .build();
 
       const output = await herokuRepl.executeCommand(command);

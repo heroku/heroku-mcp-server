@@ -13,20 +13,18 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
 import { HerokuREPL } from './repl/heroku-cli-repl.js';
 import { registerTools } from './register-tools.js';
-import { CONFIRMATION_COPY, TOOL_ANNOTATIONS } from './utils/tool-annotations.js';
+import { CONFIRMATION_COPY, TOOL_ANNOTATIONS, type ToolName } from './utils/tool-annotations.js';
 
 const AI_TOOLS = ['list_ai_available_models', 'provision_ai_model', 'make_ai_inference'];
 
-// `registerPipelinesTool` has an entry, but `registerTools` doesn't register it.
-const UNREGISTERED = new Set(['pipelines']);
-
-// Can delete a resource, interrupt or overwrite one, run arbitrary code or SQL, or incur charges.
+// Can delete a resource or data, interrupt or overwrite one, run arbitrary code or SQL, or incur charges.
 const DESTRUCTIVE_TOOLS = [
   'rename_app',
   'maintenance_on',
   'maintenance_off',
   'create_addon',
   'pg_psql',
+  'pg_outliers',
   'pg_kill',
   'pg_upgrade',
   'ps_scale',
@@ -39,7 +37,7 @@ const DESTRUCTIVE_TOOLS = [
 ];
 
 // Mutating but not destructive.
-const ADDITIVE_TOOLS = ['create_app', 'pipelines_create', 'pg_outliers'];
+const ADDITIVE_TOOLS = ['create_app', 'pipelines_create'];
 
 const listTools = async (includeAiTools: boolean): Promise<Tool[]> => {
   const server = new McpServer({ name: 'test', version: '0.0.0' });
@@ -67,13 +65,12 @@ describe('registered tools', () => {
   });
 
   it('registers one tool per annotation entry', () => {
-    const expected = Object.keys(TOOL_ANNOTATIONS).filter((name) => !UNREGISTERED.has(name));
-    expect(tools.map(({ name }) => name)).to.have.members(expected);
+    expect(tools.map(({ name }) => name)).to.have.members(Object.keys(TOOL_ANNOTATIONS));
   });
 
   it('leaves the AI tools out when @heroku/plugin-ai is not installed', async () => {
     const names = (await listTools(false)).map(({ name }) => name);
-    expect(names).to.not.include.members(AI_TOOLS);
+    for (const name of AI_TOOLS) expect(names, name).to.not.include(name);
     expect(names).to.have.lengthOf(tools.length - AI_TOOLS.length);
   });
 
@@ -84,6 +81,17 @@ describe('registered tools', () => {
       expect(annotations?.title, `${name} annotations.title`).to.equal(title);
       expect(annotations?.readOnlyHint, `${name} readOnlyHint`).to.be.a('boolean');
       expect(annotations?.destructiveHint, `${name} destructiveHint`).to.be.a('boolean');
+    }
+  });
+
+  // Catches a tool registered with another tool's metadata, which the hint checks miss when the
+  // two rows have the same hints.
+  it("advertises each tool's own table row", () => {
+    for (const { name, title, annotations } of tools) {
+      const row = TOOL_ANNOTATIONS[name as ToolName];
+      expect(row, name).to.exist;
+      expect(title, name).to.equal(row.title);
+      expect(annotations, name).to.deep.equal(row);
     }
   });
 

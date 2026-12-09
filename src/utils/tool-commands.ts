@@ -35,9 +35,12 @@ export const TOOL_COMMAND_MAP = {
   PG_OUTLIERS: 'pg:outliers',
   PG_CREDENTIALS: 'pg:credentials',
   PG_KILL: 'pg:kill',
-  PG_MAINTENANCE: 'pg:maintenance',
   PG_BACKUPS: 'pg:backups',
   PG_UPGRADE: 'pg:upgrade',
+
+  // Data add-on maintenance (replaces the removed pg:maintenance)
+  DATA_MAINTENANCES: 'data:maintenances',
+  DATA_MAINTENANCE_INFO: 'data:maintenances:info',
 
   // Process commands
   PS: 'ps',

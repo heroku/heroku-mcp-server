@@ -86,7 +86,7 @@ export const registerPsScaleTool = (server: McpServer, herokuRepl: HerokuREPL): 
     {
       ...toolMetadata('ps_scale'),
       description:
-        'Scale Heroku app dynos. Adjust quantities, change sizes, view formation details, manage resources. Confirm with the user before calling.',
+        'Scale Heroku app dynos: adjust quantities and change sizes. To only view running dynos, use ps_list. Confirm with the user before calling.',
       inputSchema: psScaleOptionsSchema.shape
     },
     async (options: PsScaleOptions): Promise<McpToolResponse> => {

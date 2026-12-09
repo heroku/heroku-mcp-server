@@ -4,6 +4,7 @@ import {
   registerPgInfoTool,
   registerPgPsTool,
   registerPgKillTool,
+  registerPgMaintenanceTool,
   registerPgBackupsTool,
   registerPgUpgradeTool
 } from './data.js';
@@ -317,6 +318,45 @@ describe('PostgreSQL Tools', () => {
         ],
         isError: true
       });
+    });
+  });
+
+  describe('pg_maintenance', () => {
+    let mocks: ReturnType<typeof setupMcpToolMocks>;
+    let toolCallback: Function;
+
+    beforeEach(() => {
+      mocks = setupMcpToolMocks();
+      registerPgMaintenanceTool(mocks.server, mocks.herokuRepl);
+      toolCallback = mocks.getToolCallback();
+    });
+
+    it('should register the tool with correct parameters', () => {
+      const tool = mocks.server.registerTool;
+
+      expect(tool.calledOnce).to.be.true;
+      expect(tool.firstCall.args[0]).to.equal('pg_maintenance');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
+    });
+
+    // The CLI removed `pg:maintenance`; `data:maintenances` replaces it.
+    it('lists maintenances for every data add-on when no database is given', async () => {
+      mocks.herokuRepl.executeCommand.resolves('Addon  Status\npostgresql-curved-12345  scheduled\n');
+
+      await toolCallback({ app: 'myapp' });
+      expect(mocks.herokuRepl.executeCommand.calledOnce).to.be.true;
+      expect(mocks.herokuRepl.executeCommand.firstCall.args[0]).to.equal("data:maintenances --app='myapp'");
+    });
+
+    it('shows the most recent maintenance for one database', async () => {
+      mocks.herokuRepl.executeCommand.resolves('=== postgresql-curved-12345\nStatus: scheduled\n');
+
+      await toolCallback({ app: 'myapp', database: 'DATABASE' });
+      expect(mocks.herokuRepl.executeCommand.calledOnce).to.be.true;
+      expect(mocks.herokuRepl.executeCommand.firstCall.args[0]).to.equal(
+        "data:maintenances:info --app='myapp' -- 'DATABASE'"
+      );
     });
   });
 

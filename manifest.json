@@ -68,10 +68,10 @@
     { "name": "pg_ps", "description": "View active queries and execution details." },
     { "name": "pg_locks", "description": "View database locks and identify blocking transactions." },
     { "name": "pg_outliers", "description": "Identify resource-intensive queries." },
-    { "name": "pg_credentials", "description": "Manage database credentials and access." },
+    { "name": "pg_credentials", "description": "List database credentials and their state." },
     { "name": "pg_kill", "description": "Terminate specific database processes." },
     { "name": "pg_maintenance", "description": "Show database maintenance information." },
-    { "name": "pg_backups", "description": "Manage database backups and schedules." },
+    { "name": "pg_backups", "description": "List database backups and schedules." },
     { "name": "pg_upgrade", "description": "Upgrade PostgreSQL to a newer version." }
   ]
 }
