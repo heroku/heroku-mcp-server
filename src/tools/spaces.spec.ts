@@ -21,10 +21,10 @@ describe('spaces topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('list_private_spaces');
-      expect(call.args[2]).to.deep.equal(listPrivateSpacesOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(listPrivateSpacesOptionsSchema.shape);
     });
 
     it('executes command successfully with json flag', async () => {

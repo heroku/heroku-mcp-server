@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -29,10 +30,14 @@ export type MaintenanceModeOptions = z.infer<typeof maintenanceModeOptionsSchema
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerMaintenanceOnTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'maintenance_on',
-    'Enable maintenance mode and redirect traffic for a Heroku app',
-    maintenanceModeOptionsSchema.shape,
+    {
+      ...toolMetadata('maintenance_on'),
+      description:
+        'Enable maintenance mode and redirect traffic for a Heroku app. Confirm with the user before calling.',
+      inputSchema: maintenanceModeOptionsSchema.shape
+    },
     async (options: MaintenanceModeOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.MAINTENANCE_ON)
         .addFlags({
@@ -54,10 +59,13 @@ export const registerMaintenanceOnTool = (server: McpServer, herokuRepl: HerokuR
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerMaintenanceOffTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'maintenance_off',
-    'Disable maintenance mode and restore normal app operations',
-    maintenanceModeOptionsSchema.shape,
+    {
+      ...toolMetadata('maintenance_off'),
+      description: 'Disable maintenance mode and restore normal app operations. Confirm with the user before calling.',
+      inputSchema: maintenanceModeOptionsSchema.shape
+    },
     async (options: MaintenanceModeOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.MAINTENANCE_OFF)
         .addFlags({

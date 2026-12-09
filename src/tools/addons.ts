@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -33,10 +34,13 @@ export type ListAddonsOptions = z.infer<typeof listAddonsOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerListAddonsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_addons',
-    'List add-ons: all apps or specific app, detailed metadata',
-    listAddonsOptionsSchema.shape,
+    {
+      ...toolMetadata('list_addons'),
+      description: 'List add-ons: all apps or specific app, detailed metadata',
+      inputSchema: listAddonsOptionsSchema.shape
+    },
     async (options: ListAddonsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_ADDONS)
         .addFlags({
@@ -74,10 +78,13 @@ export type GetAddonInfoOptions = z.infer<typeof getAddonInfoOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerGetAddonInfoTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'get_addon_info',
-    'Get add-on details: plan, state, billing',
-    getAddonInfoOptionsSchema.shape,
+    {
+      ...toolMetadata('get_addon_info'),
+      description: 'Get add-on details: plan, state, billing',
+      inputSchema: getAddonInfoOptionsSchema.shape
+    },
     async (options: GetAddonInfoOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.GET_ADDON_INFO)
         .addFlags({ app: options.app })
@@ -112,10 +119,13 @@ export type CreateAddonOptions = z.infer<typeof createAddonOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerCreateAddonTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'create_addon',
-    'Create add-on: specify service, plan, custom names',
-    createAddonOptionsSchema.shape,
+    {
+      ...toolMetadata('create_addon'),
+      description: 'Create add-on: specify service, plan, custom names. Confirm with the user before calling.',
+      inputSchema: createAddonOptionsSchema.shape
+    },
     async (options: CreateAddonOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.CREATE_ADDON)
         .addFlags({
@@ -154,10 +164,13 @@ export type ListAddonServicesOptions = z.infer<typeof listAddonServicesOptionsSc
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerListAddonServicesTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_addon_services',
-    'List available add-on services and features',
-    listAddonServicesOptionsSchema.shape,
+    {
+      ...toolMetadata('list_addon_services'),
+      description: 'List available add-on services and features',
+      inputSchema: listAddonServicesOptionsSchema.shape
+    },
     async (options: ListAddonServicesOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_ADDON_SERVICES)
         .addFlags({
@@ -191,10 +204,13 @@ export type ListAddonPlansOptions = z.infer<typeof listAddonPlansOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerListAddonPlansTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_addon_plans',
-    'List service plans: features, pricing, availability',
-    listAddonPlansOptionsSchema.shape,
+    {
+      ...toolMetadata('list_addon_plans'),
+      description: 'List service plans: features, pricing, availability',
+      inputSchema: listAddonPlansOptionsSchema.shape
+    },
     async (options: ListAddonPlansOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_ADDON_PLANS)
         .addFlags({

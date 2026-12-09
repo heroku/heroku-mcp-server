@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -36,10 +37,14 @@ export type ListTeamsOptions = z.infer<typeof listTeamsOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerListTeamsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_teams',
-    'Lists accessible Heroku Teams. Use for: viewing teams, checking membership, getting team metadata, and verifying access. JSON output available.',
-    listTeamsOptionsSchema.shape,
+    {
+      ...toolMetadata('list_teams'),
+      description:
+        'Lists accessible Heroku Teams. Use for: viewing teams, checking membership, getting team metadata, and verifying access. JSON output available.',
+      inputSchema: listTeamsOptionsSchema.shape
+    },
     async (options: ListTeamsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_TEAMS).addFlags({ json: options.json }).build();
 

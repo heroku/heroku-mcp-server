@@ -4,6 +4,7 @@ import { AppSetup, Build, Dyno } from '@heroku-cli/schema';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { AppJson, type EnvironmentVariables, readAppJson } from '../utils/read-app-json.js';
 import AppService from '../services/app-service.js';
 import SourceService from '../services/source-service.js';
@@ -639,11 +640,15 @@ export type DeployToHerokuParams = z.infer<typeof deployToHerokuSchema>;
  * @param server - The MCP server instance to register the tool with
  */
 export const registerDeployToHerokuTool = (server: McpServer): void => {
-  server.tool(
+  server.registerTool(
     'deploy_to_heroku',
-    'Use for all deployments. Deploys new/existing apps, with or without teams/spaces, and env vars to Heroku. ' +
-      'Ask for app name if missing. Requires valid app.json via appJson param.',
-    deployToHerokuSchema.shape,
+    {
+      ...toolMetadata('deploy_to_heroku'),
+      description:
+        'Use for all deployments. Deploys new/existing apps, with or without teams/spaces, and env vars to Heroku. ' +
+        'Ask for app name if missing. Requires valid app.json via appJson param. Confirm with the user before calling.',
+      inputSchema: deployToHerokuSchema.shape
+    },
     async (options: DeployToHerokuParams): Promise<McpToolResponse> => {
       const deployToHeroku = new DeployToHeroku();
       const result = await deployToHeroku.run({
@@ -706,7 +711,7 @@ export const deployOneOffDynoSchema = z
   .strict();
 
 const execToolSchemaDescription = `
-Run code/commands in Heroku one-off dyno with network and filesystem access.
+Run code/commands in Heroku one-off dyno with network and filesystem access. Confirm with the user before calling.
 
 Requirements:
 - Show command output
@@ -747,10 +752,13 @@ Example package.json:
  * @param server - The MCP server instance to register the tool with
  */
 export const registerDeployOneOffDynoTool = (server: McpServer): void => {
-  server.tool(
+  server.registerTool(
     'deploy_one_off_dyno',
-    execToolSchemaDescription,
-    deployOneOffDynoSchema.shape,
+    {
+      ...toolMetadata('deploy_one_off_dyno'),
+      description: execToolSchemaDescription,
+      inputSchema: deployOneOffDynoSchema.shape
+    },
     async (options: OneOffDynoConfig): Promise<McpToolResponse> => {
       const deployToHeroku = new DeployToHeroku();
       const result = (await deployToHeroku.run(options)) as OneOffDynoResult;

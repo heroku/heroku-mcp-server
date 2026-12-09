@@ -30,10 +30,10 @@ describe('apps topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('list_apps');
-      expect(call.args[2]).to.deep.equal(listAppsOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(listAppsOptionsSchema.shape);
     });
 
     it('executes command successfully with all flag', async () => {
@@ -121,10 +121,10 @@ describe('apps topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('get_app_info');
-      expect(call.args[2]).to.deep.equal(getAppInfoOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(getAppInfoOptionsSchema.shape);
     });
 
     it('executes command successfully with json flag', async () => {
@@ -171,10 +171,10 @@ describe('apps topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('create_app');
-      expect(call.args[2]).to.deep.equal(createAppOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(createAppOptionsSchema.shape);
     });
 
     it('executes command successfully with name argument', async () => {
@@ -261,10 +261,10 @@ describe('apps topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('rename_app');
-      expect(call.args[2]).to.deep.equal(renameAppOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(renameAppOptionsSchema.shape);
     });
 
     it('executes command successfully', async () => {

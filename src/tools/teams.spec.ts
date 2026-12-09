@@ -21,11 +21,11 @@ describe('teams', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
       const call = tool.getCall(0);
       expect(tool.calledOnce).to.be.true;
       expect(call.args[0]).to.equal('list_teams');
-      expect(call.args[2]).to.deep.equal(listTeamsOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(listTeamsOptionsSchema.shape);
     });
 
     it('executes command successfully with json flag', async () => {

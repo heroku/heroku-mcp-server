@@ -32,10 +32,10 @@ describe('addons topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('list_addons');
-      expect(call.args[2]).to.deep.equal(listAddonsOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(listAddonsOptionsSchema.shape);
     });
 
     it('executes command successfully with all flag', async () => {
@@ -88,10 +88,10 @@ describe('addons topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('get_addon_info');
-      expect(call.args[2]).to.deep.equal(getAddonInfoOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(getAddonInfoOptionsSchema.shape);
     });
 
     it('executes command successfully with add-on name', async () => {
@@ -149,10 +149,10 @@ describe('addons topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('create_addon');
-      expect(call.args[2]).to.deep.equal(createAddonOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(createAddonOptionsSchema.shape);
     });
 
     it('executes command successfully with all options', async () => {
@@ -227,10 +227,10 @@ describe('addons topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('list_addon_services');
-      expect(call.args[2]).to.deep.equal(listAddonServicesOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(listAddonServicesOptionsSchema.shape);
     });
 
     it('executes command successfully', async () => {
@@ -265,10 +265,10 @@ describe('addons topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('list_addon_plans');
-      expect(call.args[2]).to.deep.equal(listAddonPlansOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(listAddonPlansOptionsSchema.shape);
     });
 
     it('executes command successfully', async () => {

@@ -27,13 +27,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_psql');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -145,13 +145,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_info');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -204,13 +204,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_ps');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -267,13 +267,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_kill');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -331,13 +331,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_backups');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -398,13 +398,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_upgrade');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {

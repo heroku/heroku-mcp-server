@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -64,10 +65,13 @@ export type PipelinesOptions = z.infer<typeof pipelinesOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPipelinesCreateTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pipelines_create',
-    'Creates new Heroku deployment pipeline with configurable stages, apps, and team settings',
-    pipelinesCreateOptionsSchema.shape,
+    {
+      ...toolMetadata('pipelines_create'),
+      description: 'Creates new Heroku deployment pipeline with configurable stages, apps, and team settings',
+      inputSchema: pipelinesCreateOptionsSchema.shape
+    },
     async (options: PipelinesCreateOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PIPELINES_CREATE)
         .addFlags({
@@ -91,10 +95,14 @@ export const registerPipelinesCreateTool = (server: McpServer, herokuRepl: Herok
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPipelinesPromoteTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pipelines_promote',
-    'Promotes apps between pipeline stages with configurable target applications',
-    pipelinesPromoteOptionsSchema.shape,
+    {
+      ...toolMetadata('pipelines_promote'),
+      description:
+        'Promotes apps between pipeline stages with configurable target applications. Confirm with the user before calling.',
+      inputSchema: pipelinesPromoteOptionsSchema.shape
+    },
     async (options: PipelinesPromoteOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PIPELINES_PROMOTE)
         .addFlags({
@@ -116,10 +124,13 @@ export const registerPipelinesPromoteTool = (server: McpServer, herokuRepl: Hero
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPipelinesListTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pipelines_list',
-    'Lists accessible Heroku pipelines with ownership and configuration details',
-    pipelinesListOptionsSchema.shape,
+    {
+      ...toolMetadata('pipelines_list'),
+      description: 'Lists accessible Heroku pipelines with ownership and configuration details',
+      inputSchema: pipelinesListOptionsSchema.shape
+    },
     async (options: PipelinesListOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PIPELINES)
         .addFlags({
@@ -140,10 +151,13 @@ export const registerPipelinesListTool = (server: McpServer, herokuRepl: HerokuR
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPipelinesInfoTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pipelines_info',
-    'Displays detailed pipeline configuration, stages, and connected applications',
-    pipelinesInfoOptionsSchema.shape,
+    {
+      ...toolMetadata('pipelines_info'),
+      description: 'Displays detailed pipeline configuration, stages, and connected applications',
+      inputSchema: pipelinesInfoOptionsSchema.shape
+    },
     async (options: PipelinesInfoOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PIPELINES_INFO)
         .addFlags({
@@ -165,10 +179,13 @@ export const registerPipelinesInfoTool = (server: McpServer, herokuRepl: HerokuR
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPipelinesTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pipelines',
-    'Lists and manages Heroku pipelines with configuration visibility',
-    pipelinesOptionsSchema.shape,
+    {
+      ...toolMetadata('pipelines'),
+      description: 'Lists and manages Heroku pipelines with configuration visibility',
+      inputSchema: pipelinesOptionsSchema.shape
+    },
     async (options: PipelinesOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder('pipelines')
         .addFlags({

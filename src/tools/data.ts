@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -154,10 +155,14 @@ export type PgUpgradeOptions = z.infer<typeof pgUpgradeOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgPsqlTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_psql',
-    'Execute SQL queries: analyze, debug, modify schema, manage data',
-    pgPsqlOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_psql'),
+      description:
+        'Execute SQL queries: analyze, debug, modify schema, manage data. Confirm with the user before calling.',
+      inputSchema: pgPsqlOptionsSchema.shape
+    },
     async (options: PgPsqlOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_PSQL)
         .addFlags({
@@ -182,10 +187,13 @@ export const registerPgPsqlTool = (server: McpServer, herokuRepl: HerokuREPL): v
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgInfoTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_info',
-    'View database status: config, metrics, resources, health',
-    pgInfoOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_info'),
+      description: 'View database status: config, metrics, resources, health',
+      inputSchema: pgInfoOptionsSchema.shape
+    },
     async (options: PgInfoOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_INFO)
         .addFlags({
@@ -207,10 +215,13 @@ export const registerPgInfoTool = (server: McpServer, herokuRepl: HerokuREPL): v
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgPsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_ps',
-    'Monitor active queries: progress, resources, performance',
-    pgPsOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_ps'),
+      description: 'Monitor active queries: progress, resources, performance',
+      inputSchema: pgPsOptionsSchema.shape
+    },
     async (options: PgPsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_PS)
         .addFlags({
@@ -233,10 +244,13 @@ export const registerPgPsTool = (server: McpServer, herokuRepl: HerokuREPL): voi
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgLocksTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_locks',
-    'Analyze locks: blocked queries, deadlocks, concurrency',
-    pgLocksOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_locks'),
+      description: 'Analyze locks: blocked queries, deadlocks, concurrency',
+      inputSchema: pgLocksOptionsSchema.shape
+    },
     async (options: PgLocksOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_LOCKS)
         .addFlags({
@@ -259,10 +273,13 @@ export const registerPgLocksTool = (server: McpServer, herokuRepl: HerokuREPL): 
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgOutliersTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_outliers',
-    'Find resource-heavy queries: performance, patterns, optimization',
-    pgOutliersOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_outliers'),
+      description: 'Find resource-heavy queries: performance, patterns, optimization',
+      inputSchema: pgOutliersOptionsSchema.shape
+    },
     async (options: PgOutliersOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_OUTLIERS)
         .addFlags({
@@ -287,10 +304,13 @@ export const registerPgOutliersTool = (server: McpServer, herokuRepl: HerokuREPL
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgCredentialsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_credentials',
-    'Manage access: credentials, permissions, security, monitoring',
-    pgCredentialsOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_credentials'),
+      description: 'Manage access: credentials, permissions, security, monitoring',
+      inputSchema: pgCredentialsOptionsSchema.shape
+    },
     async (options: PgCredentialsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_CREDENTIALS)
         .addFlags({
@@ -312,10 +332,14 @@ export const registerPgCredentialsTool = (server: McpServer, herokuRepl: HerokuR
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgKillTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_kill',
-    'Stop processes: stuck queries, blocking transactions, runaway operations',
-    pgKillOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_kill'),
+      description:
+        'Stop processes: stuck queries, blocking transactions, runaway operations. Confirm with the user before calling.',
+      inputSchema: pgKillOptionsSchema.shape
+    },
     async (options: PgKillOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_KILL)
         .addFlags({
@@ -341,10 +365,13 @@ export const registerPgKillTool = (server: McpServer, herokuRepl: HerokuREPL): v
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgMaintenanceTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_maintenance',
-    'Track maintenance: windows, schedules, progress, planning',
-    pgMaintenanceOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_maintenance'),
+      description: 'Track maintenance: windows, schedules, progress, planning',
+      inputSchema: pgMaintenanceOptionsSchema.shape
+    },
     async (options: PgMaintenanceOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_MAINTENANCE)
         .addFlags({
@@ -366,10 +393,13 @@ export const registerPgMaintenanceTool = (server: McpServer, herokuRepl: HerokuR
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgBackupsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_backups',
-    'Manage backups: schedules, status, verification, recovery',
-    pgBackupsOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_backups'),
+      description: 'Manage backups: schedules, status, verification, recovery',
+      inputSchema: pgBackupsOptionsSchema.shape
+    },
     async (options: PgBackupsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_BACKUPS)
         .addFlags({
@@ -390,10 +420,14 @@ export const registerPgBackupsTool = (server: McpServer, herokuRepl: HerokuREPL)
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerPgUpgradeTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'pg_upgrade',
-    'Upgrade PostgreSQL: version migration, compatibility, safety',
-    pgUpgradeOptionsSchema.shape,
+    {
+      ...toolMetadata('pg_upgrade'),
+      description:
+        'Upgrade PostgreSQL: version migration, compatibility, safety. Confirm with the user before calling.',
+      inputSchema: pgUpgradeOptionsSchema.shape
+    },
     async (options: PgUpgradeOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PG_UPGRADE)
         .addFlags({

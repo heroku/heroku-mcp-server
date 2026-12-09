@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -30,10 +31,14 @@ export type ListPrivateSpacesOptions = z.infer<typeof listPrivateSpacesOptionsSc
  * @param herokuRepl - The Heroku REPL instance for executing commands
  */
 export const registerListPrivateSpacesTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_private_spaces',
-    'Lists Heroku Private Spaces with CIDR blocks, regions, compliance and capacity details. JSON output supported.',
-    listPrivateSpacesOptionsSchema.shape,
+    {
+      ...toolMetadata('list_private_spaces'),
+      description:
+        'Lists Heroku Private Spaces with CIDR blocks, regions, compliance and capacity details. JSON output supported.',
+      inputSchema: listPrivateSpacesOptionsSchema.shape
+    },
     async (options: ListPrivateSpacesOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_PRIVATE_SPACES).addFlags({ json: options.json }).build();
 

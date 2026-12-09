@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -29,10 +30,13 @@ export type GetAppLogsOptions = z.infer<typeof getAppGetAppLogsOptionsSchema>;
  * @param herokuRepl Heroku REPL instance
  */
 export const registerGetAppLogsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'get_app_logs',
-    'App logs: monitor/debug/filter by dyno/process/source',
-    getAppGetAppLogsOptionsSchema.shape,
+    {
+      ...toolMetadata('get_app_logs'),
+      description: 'App logs: monitor/debug/filter by dyno/process/source',
+      inputSchema: getAppGetAppLogsOptionsSchema.shape
+    },
     async (options: GetAppLogsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LOGS)
         .addFlags({
