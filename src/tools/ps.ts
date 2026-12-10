@@ -39,8 +39,11 @@ export const psRestartOptionsSchema = z.object({
   'dyno-name': z
     .string()
     .optional()
-    .describe('Specific dyno to restart (e.g., web.1). Omit both options to restart all'),
-  'process-type': z.string().optional().describe('Dyno type to restart (e.g., web). Omit both options to restart all')
+    .describe('Specific dyno to restart (e.g., web.1). Excludes process-type. Omit both to restart all'),
+  'process-type': z
+    .string()
+    .optional()
+    .describe('Dyno type to restart (e.g., web). Excludes dyno-name. Omit both to restart all')
 });
 
 export type PsRestartOptions = z.infer<typeof psRestartOptionsSchema>;
@@ -57,7 +60,7 @@ export const registerPsListTool = (server: McpServer, herokuRepl: HerokuREPL): v
     {
       ...toolMetadata('ps_list'),
       description:
-        'List and monitor Heroku app dynos. View running dynos, check status/health, monitor process states, verify configurations.',
+        "List an app's dynos grouped by process type, with size, command, state and age (including one-off dynos).",
       inputSchema: psListOptionsSchema.shape
     },
     async (options: PsListOptions): Promise<McpToolResponse> => {
@@ -85,7 +88,7 @@ export const registerPsScaleTool = (server: McpServer, herokuRepl: HerokuREPL): 
     'ps_scale',
     {
       ...toolMetadata('ps_scale'),
-      description: `Scale Heroku app dynos: adjust quantities and change sizes. To only view running dynos, use ps_list. ${CONFIRMATION_COPY}`,
+      description: `Scale dyno quantity and/or size per process type. Scaling web to 0 takes the app offline; larger sizes cost more. Omit dyno to just show the current formation (to view running dynos, use ps_list). ${CONFIRMATION_COPY}`,
       inputSchema: psScaleOptionsSchema.shape
     },
     async (options: PsScaleOptions): Promise<McpToolResponse> => {
@@ -113,7 +116,7 @@ export const registerPsRestartTool = (server: McpServer, herokuRepl: HerokuREPL)
     'ps_restart',
     {
       ...toolMetadata('ps_restart'),
-      description: `Restart Heroku app processes. Restart specific dynos, process types, or all dynos. Reset dyno states selectively. ${CONFIRMATION_COPY}`,
+      description: `Restart a specific dyno, a process type, or all dynos on an app. Briefly interrupts the affected dynos. ${CONFIRMATION_COPY}`,
       inputSchema: psRestartOptionsSchema.shape
     },
     async (options: PsRestartOptions): Promise<McpToolResponse> => {

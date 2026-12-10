@@ -24,7 +24,7 @@ const DESTRUCTIVE_TOOLS = [
   'maintenance_off',
   'create_addon',
   'pg_psql',
-  'pg_outliers',
+  'pg_outliers_reset',
   'pg_kill',
   'pg_upgrade',
   'ps_scale',

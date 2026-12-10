@@ -55,10 +55,12 @@ export const registerTools = (
 
   // PostgreSQL-related tools
   data.registerPgPsqlTool(server, herokuRepl);
+  data.registerPgQueryTool(server, herokuRepl);
   data.registerPgInfoTool(server, herokuRepl);
   data.registerPgPsTool(server, herokuRepl);
   data.registerPgLocksTool(server, herokuRepl);
   data.registerPgOutliersTool(server, herokuRepl);
+  data.registerPgOutliersResetTool(server, herokuRepl);
   data.registerPgCredentialsTool(server, herokuRepl);
   data.registerPgKillTool(server, herokuRepl);
   data.registerPgMaintenanceTool(server, herokuRepl);

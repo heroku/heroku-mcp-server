@@ -19,7 +19,7 @@ export const listTeamsOptionsSchema = z.object({
   json: z
     .boolean()
     .optional()
-    .describe('Output format control - true for detailed JSON with team metadata, false/omitted for simplified text')
+    .describe('true for JSON with full team metadata, false/omitted for a table of team and role')
 });
 
 /**
@@ -41,8 +41,7 @@ export const registerListTeamsTool = (server: McpServer, herokuRepl: HerokuREPL)
     'list_teams',
     {
       ...toolMetadata('list_teams'),
-      description:
-        'Lists accessible Heroku Teams. Use for: viewing teams, checking membership, getting team metadata, and verifying access. JSON output available.',
+      description: 'List the Heroku teams you belong to, with your role. JSON output has full team metadata.',
       inputSchema: listTeamsOptionsSchema.shape
     },
     async (options: ListTeamsOptions): Promise<McpToolResponse> => {

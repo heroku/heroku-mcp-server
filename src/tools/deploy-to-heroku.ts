@@ -617,12 +617,28 @@ export class DeployToHeroku extends AbortController {
 export const deployToHerokuSchema = z
   .object({
     name: z.string().min(5).max(30).describe('App name for deployment. Creates new app if not exists.'),
-    rootUri: z.string().min(1).describe('Workspace root directory path.'),
-    tarballUri: z.string().optional().describe('URL of deployment tarball. Creates from rootUri if not provided.'),
-    teamId: z.string().optional().describe('Team ID for team deployments.'),
-    spaceId: z.string().optional().describe('Private space ID for space deployments.'),
-    internalRouting: z.boolean().optional().describe('Enable internal routing in private spaces.'),
-    env: z.record(z.string(), z.any()).optional().describe('Environment variables overriding app.json values'),
+    rootUri: z
+      .string()
+      .min(1)
+      .describe(
+        "Local project root, packed as the source unless tarballUri is set. A new app's Git remote is added here."
+      ),
+    tarballUri: z
+      .string()
+      .optional()
+      .describe(
+        'URL of a source tarball to build instead of packing rootUri. For a new app, app.json is then read from it and appJson is unused.'
+      ),
+    teamId: z.string().optional().describe('Team ID to own a new app. Ignored for existing apps.'),
+    spaceId: z.string().optional().describe('Private space ID for a new app. Ignored for existing apps.'),
+    internalRouting: z
+      .boolean()
+      .optional()
+      .describe('Enable internal routing for a new app in a private space. Ignored for existing apps.'),
+    env: z
+      .record(z.string(), z.any())
+      .optional()
+      .describe('Environment variables overriding app.json values. New apps only.'),
     appJson: z
       .string()
       .describe(`App.json config for deployment. Must follow schema: ${JSON.stringify(appJsonSchema, null, 0)}`)
@@ -645,8 +661,9 @@ export const registerDeployToHerokuTool = (server: McpServer): void => {
     {
       ...toolMetadata('deploy_to_heroku'),
       description:
-        'Use for all deployments. Deploys new/existing apps, with or without teams/spaces, and env vars to Heroku. ' +
-        `Ask for app name if missing. Requires valid app.json via appJson param. ${CONFIRMATION_COPY}`,
+        'Use for all deployments. If the app exists, builds and releases the code (rootUri or tarballUri) as a new release; team, space, env and appJson settings are ignored. ' +
+        'Otherwise creates the app from appJson, provisioning its add-ons and dynos (billed). ' +
+        `Ask for app name if missing. appJson must be valid for new apps. ${CONFIRMATION_COPY}`,
       inputSchema: deployToHerokuSchema.shape
     },
     async (options: DeployToHerokuParams): Promise<McpToolResponse> => {
@@ -685,7 +702,7 @@ export const registerDeployToHerokuTool = (server: McpServer): void => {
 export const deployOneOffDynoSchema = z
   .object({
     name: z.string().min(5).max(30).describe('Target Heroku app name.'),
-    command: z.string().describe('Command to run in dyno.'),
+    command: z.string().describe('Shell command to run in the dyno.'),
     sources: z
       .array(
         z.object({
@@ -711,11 +728,11 @@ export const deployOneOffDynoSchema = z
   .strict();
 
 const execToolSchemaDescription = `
-Run code/commands in Heroku one-off dyno with network and filesystem access. ${CONFIRMATION_COPY}
+Run code/commands in a new one-off dyno of an existing app, with network and filesystem access, and return its output and exit code. The dyno runs the app's deployed code and config vars and is billed while it runs. ${CONFIRMATION_COPY}
 
 Requirements:
 - Show command output
-- Use app_info for buildpack detection
+- Use get_app_info for buildpack detection
 - Support shell setup commands
 - Use stdout/stderr
 

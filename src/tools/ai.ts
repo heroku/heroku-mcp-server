@@ -21,7 +21,7 @@ export const registerListAiAvailableModelsTool = (server: McpServer, herokuRepl:
     'list_ai_available_models',
     {
       ...toolMetadata('list_ai_available_models'),
-      description: 'List available AI inference models',
+      description: 'List available AI inference models with their types and supported regions',
       inputSchema: z.object({}).shape
     },
     async (): Promise<McpToolResponse> => {
@@ -37,7 +37,7 @@ export const registerListAiAvailableModelsTool = (server: McpServer, herokuRepl:
  * Schema for provisioning an AI model
  */
 export const provisionAiModelOptionsSchema = z.object({
-  app: z.string().describe('Target app name for AI model access provisioning'),
+  app: z.string().describe('App to provision the model on and attach it to'),
   modelName: z
     .string()
     .describe(
@@ -46,7 +46,13 @@ export const provisionAiModelOptionsSchema = z.object({
   as: z
     .string()
     .optional()
-    .describe('Alias for the model resource when attaching to the app. Randomly generated if not provided.')
+    .describe('Alias for the model resource when attaching to the app. Randomly generated if not provided.'),
+  confirm: z
+    .string()
+    .optional()
+    .describe(
+      'App name. Pass it only after the user has approved overwriting the existing config vars or attachment the CLI warns about (e.g. `as` naming an existing alias replaces it). The CLI asks only in that case; without this the call stalls at its prompt'
+    )
 });
 
 /**
@@ -65,7 +71,7 @@ export const registerProvisionAiModelTool = (server: McpServer, herokuRepl: Hero
     'provision_ai_model',
     {
       ...toolMetadata('provision_ai_model'),
-      description: `Provision AI model access for app. ${CONFIRMATION_COPY}`,
+      description: `Provision a Heroku Managed Inference model add-on on an app (metered billing). Adds config vars to the app. ${CONFIRMATION_COPY}`,
       inputSchema: provisionAiModelOptionsSchema.shape
     },
     async (options: ProvisionAiModelOptions): Promise<McpToolResponse> => {
@@ -73,7 +79,8 @@ export const registerProvisionAiModelTool = (server: McpServer, herokuRepl: Hero
         .addPositionalArguments({ modelName: options.modelName })
         .addFlags({
           app: options.app,
-          as: options.as
+          as: options.as,
+          confirm: options.confirm
         })
         .build();
 
@@ -149,11 +156,18 @@ const agentRequestSchema = z.object({
  * Schema for making an AI inference request
  */
 export const aiInferenceOptionsSchema = z.object({
-  app: z.string().describe('App name/ID (required for alias)'),
-  modelResource: z.string().describe('Model resource ID/alias (requires --app for alias)').default('heroku-inference'),
-  opts: agentRequestSchema,
-  json: z.boolean().optional().describe('Output as JSON').default(false),
-  output: z.string().optional().describe('Output file path')
+  app: z.string().describe('App name or ID the model resource is attached to (needed to resolve an alias)'),
+  modelResource: z.string().describe('Model resource ID or alias (an alias requires app)').default('heroku-inference'),
+  opts: agentRequestSchema.describe(
+    'Agents API request (messages, tools, etc.). model is ignored: modelResource decides'
+  ),
+  json: z.boolean().optional().describe('Output all completions as JSON').default(false),
+  output: z
+    .string()
+    .optional()
+    .describe(
+      'Local file path to write the response to instead of printing it (final message; all completions if json)'
+    )
 });
 
 /**
@@ -172,7 +186,7 @@ export const registerMakeAiInferenceTool = (server: McpServer, herokuRepl: Herok
     'make_ai_inference',
     {
       ...toolMetadata('make_ai_inference'),
-      description: `Make inference request to Heroku AI API. ${CONFIRMATION_COPY}`,
+      description: `Send an inference request to a provisioned Heroku Managed Inference model (Agents API). Billed per request; agent tools in opts can run commands on the app's dynos. Writes a local file if output is set. ${CONFIRMATION_COPY}`,
       inputSchema: aiInferenceOptionsSchema.shape
     },
     async (options: AiInferenceOptions): Promise<McpToolResponse> => {

@@ -34,7 +34,7 @@ export const registerMaintenanceOnTool = (server: McpServer, herokuRepl: HerokuR
     'maintenance_on',
     {
       ...toolMetadata('maintenance_on'),
-      description: `Enable maintenance mode and redirect traffic for a Heroku app. ${CONFIRMATION_COPY}`,
+      description: `Put a Heroku app in maintenance mode: web requests get the maintenance page while dynos keep running. ${CONFIRMATION_COPY}`,
       inputSchema: maintenanceModeOptionsSchema.shape
     },
     async (options: MaintenanceModeOptions): Promise<McpToolResponse> => {

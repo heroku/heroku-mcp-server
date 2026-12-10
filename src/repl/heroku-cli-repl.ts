@@ -1,10 +1,14 @@
 import { spawn, type ChildProcess, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { stripVTControlCharacters } from 'node:util';
 import * as pjson from '../../package.json' with { type: 'json' };
 import { handleCliOutput } from '../utils/handle-cli-output.js';
 
 type CommandQueueItem = { command: string; promise: Promise<string>; resolver: (value: string) => void };
 const COMMAND_END_RESULTS_MESSAGE = '<<<END RESULTS>>>';
+const COMMAND_BEGIN_RESULTS_MESSAGE = '<<<BEGIN RESULTS>>>';
+// How much of a timed-out command's output to return, from the end, where a prompt would be.
+const MAX_TIMEOUT_OUTPUT_LENGTH = 2000;
 const READY_MESSAGE = 'heroku >';
 const VERSION = pjson.default.version;
 
@@ -269,8 +273,9 @@ export class HerokuREPL extends EventEmitter {
     // to subscribers because the CLI does provide
     // information on this stream. Output here does
     // not always indicate an error has occurred
+    // Not trimmed: trimming dropped the newline between stderr and the next stdout chunk.
     this.process.stderr?.on('data', (data: Buffer) => {
-      this.buffer += data.toString().trim();
+      this.buffer += data.toString();
     });
 
     // If the process was aborted, don't restart it
@@ -361,6 +366,10 @@ export class HerokuREPL extends EventEmitter {
   private setCommandTimeout(): void {
     clearTimeout(this.commandTimeoutId);
     this.commandTimeoutId = setTimeout(() => {
+      // Keep what the command printed before restarting: a command that stalls is usually
+      // waiting on a CLI prompt (e.g. "type <app> or re-run with --confirm <app>"), and the
+      // prompt text tells the model what input the tool needs.
+      const output = this.isProcessingCommand ? this.buffer : '';
       // If a timeout occurs, we need to restart the process
       // in case it's in a bad state or an error occurred
       // that we can't recover from
@@ -369,8 +378,32 @@ export class HerokuREPL extends EventEmitter {
       // marker through handleOutput: the latter only resolves when a command is
       // actively processing, so a command that was queued but never dispatched
       // (the process spawned but never printed the prompt) would hang.
-      this.failHeadCommand(`The command failed to complete in ${this.commandTimeout}ms`);
+      this.failHeadCommand(HerokuREPL.timeoutMessage(this.commandTimeout, output));
     }, this.commandTimeout);
+  }
+
+  /**
+   * Builds the error result for a command that timed out. It carries the error markers so
+   * `handleCliOutput` reports it as an error rather than as the command's output.
+   *
+   * @param timeout the command timeout in ms
+   * @param output what the command printed before it timed out
+   * @returns the error text to resolve the command with
+   */
+  private static timeoutMessage(timeout: number, output: string): string {
+    let details =
+      `The command printed no new output for ${timeout}ms, so the MCP server stopped waiting and restarted the Heroku CLI. ` +
+      'It may have been waiting for input the server cannot provide, such as a confirmation prompt. If so, pass the ' +
+      "tool parameter that answers it (for example confirm) rather than following the CLI's instructions. " +
+      'It may also have still been running, so its outcome is unknown: check the current state before retrying a ' +
+      'command that changes something.';
+    const printed = stripVTControlCharacters(output.replace(COMMAND_BEGIN_RESULTS_MESSAGE, '')).trim();
+    if (printed) {
+      const tail =
+        printed.length > MAX_TIMEOUT_OUTPUT_LENGTH ? `…${printed.slice(-MAX_TIMEOUT_OUTPUT_LENGTH)}` : printed;
+      details += `\nOutput before the timeout:\n${tail}`;
+    }
+    return `<<<ERROR>>>\n${details}\n<<<END ERROR>>>`;
   }
 
   /**
@@ -387,6 +420,10 @@ export class HerokuREPL extends EventEmitter {
     if (this.commandQueue.length === 0) {
       this.pauseQueue();
       this.scheduleIdleTimeout();
+    } else if (!this.isReady) {
+      // The timeout restarted the process. Bound the wait for the next queued command too, in
+      // case the new process never becomes ready; dispatch re-arms the timer once it does.
+      this.setCommandTimeout();
     }
   }
 

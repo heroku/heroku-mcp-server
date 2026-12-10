@@ -12,10 +12,13 @@ import { McpToolResponse } from '../utils/mcp-tool-response.js';
  * Schema for listing Heroku apps with filters
  */
 export const listAppsOptionsSchema = z.object({
-  all: z.boolean().optional().describe('Show owned apps and collaborator access. Default: owned only'),
+  all: z
+    .boolean()
+    .optional()
+    .describe("Include apps in all teams. Default: personal apps, or the default team's if one is set"),
   personal: z.boolean().optional().describe('List personal account apps only, ignoring default team'),
-  space: z.string().optional().describe('Filter by private space name. Excludes team param'),
-  team: z.string().optional().describe('Filter by team name. Excludes space param')
+  space: z.string().optional().describe('Filter by private space name. Overrides team'),
+  team: z.string().optional().describe('Filter by team name. Ignored if space or personal is set')
 });
 
 /**
@@ -34,7 +37,7 @@ export const registerListAppsTool = (server: McpServer, herokuRepl: HerokuREPL):
     'list_apps',
     {
       ...toolMetadata('list_apps'),
-      description: 'List Heroku apps: owned, collaborator access, team/space filtering',
+      description: 'List Heroku apps you own or collaborate on, optionally for a team or private space',
       inputSchema: listAppsOptionsSchema.shape
     },
     async (options: ListAppsOptions): Promise<McpToolResponse> => {
@@ -58,7 +61,7 @@ export const registerListAppsTool = (server: McpServer, herokuRepl: HerokuREPL):
  */
 export const getAppInfoOptionsSchema = z.object({
   app: z.string().describe('Target app name. Requires access permissions'),
-  json: z.boolean().optional().describe('JSON output with full metadata. Default: text format')
+  json: z.boolean().optional().describe('JSON output (app, add-ons, dynos, collaborators, pipeline). Default: text')
 });
 
 /**
@@ -77,7 +80,7 @@ export const registerGetAppInfoTool = (server: McpServer, herokuRepl: HerokuREPL
     'get_app_info',
     {
       ...toolMetadata('get_app_info'),
-      description: 'Get app details: config, dynos, addons, access, domains',
+      description: 'Get app details: owner, region, stack, URLs, dyno counts, add-ons, collaborators, pipeline, space',
       inputSchema: getAppInfoOptionsSchema.shape
     },
     async (options: GetAppInfoOptions): Promise<McpToolResponse> => {
@@ -163,7 +166,7 @@ export const registerRenameAppTool = (server: McpServer, herokuRepl: HerokuREPL)
     'rename_app',
     {
       ...toolMetadata('rename_app'),
-      description: `Rename app: validate and update app name. ${CONFIRMATION_COPY}`,
+      description: `Rename a Heroku app. Its default domain and Git URL change, so existing references break (matching local Git remotes are updated). ${CONFIRMATION_COPY}`,
       inputSchema: renameAppOptionsSchema.shape
     },
     async (options: RenameAppOptions): Promise<McpToolResponse> => {
