@@ -241,8 +241,7 @@ export const registerPgPsqlTool = (server: McpServer, herokuRepl: HerokuREPL): v
     'pg_psql',
     {
       ...toolMetadata('pg_psql'),
-      description:
-        `Run SQL that can change data or schema: INSERT, UPDATE, DELETE, DDL, or several statements. Changes are committed and cannot be undone. For read-only queries, use pg_query. ${CONFIRMATION_COPY}`,
+      description: `Run SQL that can change data or schema: INSERT, UPDATE, DELETE, DDL, or several statements. Changes are committed and cannot be undone. For read-only queries, use pg_query. ${CONFIRMATION_COPY}`,
       inputSchema: pgPsqlOptionsSchema
     },
     async (options: PgPsqlOptions): Promise<McpToolResponse> => {
@@ -431,8 +430,7 @@ export const registerPgOutliersResetTool = (server: McpServer, herokuRepl: Herok
     'pg_outliers_reset',
     {
       ...toolMetadata('pg_outliers_reset'),
-      description:
-        `Reset the query statistics (pg_stat_statements) that pg_outliers reports on. The collected history is permanently deleted. ${CONFIRMATION_COPY}`,
+      description: `Reset the query statistics (pg_stat_statements) that pg_outliers reports on. The collected history is permanently deleted. ${CONFIRMATION_COPY}`,
       inputSchema: pgOutliersResetOptionsSchema.shape
     },
     async (options: PgOutliersResetOptions): Promise<McpToolResponse> => {
@@ -489,8 +487,7 @@ export const registerPgKillTool = (server: McpServer, herokuRepl: HerokuREPL): v
     'pg_kill',
     {
       ...toolMetadata('pg_kill'),
-      description:
-        `Cancel a running query by pid, or with force end its connection. Its transaction is rolled back. ${CONFIRMATION_COPY}`,
+      description: `Cancel a running query by pid, or with force end its connection. Its transaction is rolled back. ${CONFIRMATION_COPY}`,
       inputSchema: pgKillOptionsSchema.shape
     },
     async (options: PgKillOptions): Promise<McpToolResponse> => {
@@ -581,8 +578,7 @@ export const registerPgUpgradeTool = (server: McpServer, herokuRepl: HerokuREPL)
     'pg_upgrade',
     {
       ...toolMetadata('pg_upgrade'),
-      description:
-        `Upgrade the PostgreSQL version: schedule (prepare), test (dryrun), start (run) or cancel an upgrade. An upgrade cannot be undone. ${CONFIRMATION_COPY}`,
+      description: `Upgrade the PostgreSQL version: schedule (prepare), test (dryrun), start (run) or cancel an upgrade. An upgrade cannot be undone. ${CONFIRMATION_COPY}`,
       inputSchema: pgUpgradeOptionsSchema.shape
     },
     async (options: PgUpgradeOptions): Promise<McpToolResponse> => {

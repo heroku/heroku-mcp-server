@@ -392,7 +392,7 @@ export class HerokuREPL extends EventEmitter {
    */
   private static timeoutMessage(timeout: number, output: string): string {
     let details =
-      `The command printed nothing for ${timeout}ms, so the MCP server stopped waiting and restarted the Heroku CLI. ` +
+      `The command printed no new output for ${timeout}ms, so the MCP server stopped waiting and restarted the Heroku CLI. ` +
       'It may have been waiting for input the server cannot provide, such as a confirmation prompt. If so, pass the ' +
       "tool parameter that answers it (for example confirm) rather than following the CLI's instructions. " +
       'It may also have still been running, so its outcome is unknown: check the current state before retrying a ' +

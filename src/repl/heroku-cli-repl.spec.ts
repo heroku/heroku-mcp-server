@@ -105,7 +105,7 @@ describe('HerokuREPL', () => {
       setTimeout(() => mockProcess.stdout.emit('data', 'This is taking too long...\n'), 600);
 
       const result = await commandPromise;
-      expect(result).to.include('The command printed nothing for 500ms');
+      expect(result).to.include('The command printed no new output for 500ms');
     });
 
     // A command stuck on a CLI prompt prints the prompt and then stalls; the model needs that text.
@@ -120,7 +120,7 @@ describe('HerokuREPL', () => {
       const result = await commandPromise;
       expect(result).to.match(/^<<<ERROR>>>/);
       expect(result).to.match(/<<<END ERROR>>>$/);
-      expect(result).to.include('The command printed nothing for 500ms');
+      expect(result).to.include('The command printed no new output for 500ms');
       expect(result).to.include('Output before the timeout:\nTo proceed, type myapp');
       expect(result).to.not.include('<<<BEGIN RESULTS>>>');
     });
@@ -515,7 +515,7 @@ describe('HerokuREPL', () => {
 
       // Never emit 'heroku >': the process is up but never ready to dispatch.
       const result = await r.executeCommand('apps');
-      expect(result).to.include('The command printed nothing for 500ms');
+      expect(result).to.include('The command printed no new output for 500ms');
 
       r[Symbol.dispose]();
     });
@@ -533,8 +533,8 @@ describe('HerokuREPL', () => {
 
       const first = r.executeCommand('apps');
       const second = r.executeCommand('addons');
-      expect(await first).to.include('The command printed nothing for 300ms');
-      expect(await second).to.include('The command printed nothing for 300ms');
+      expect(await first).to.include('The command printed no new output for 300ms');
+      expect(await second).to.include('The command printed no new output for 300ms');
 
       r[Symbol.dispose]();
     });

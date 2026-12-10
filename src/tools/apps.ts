@@ -166,8 +166,7 @@ export const registerRenameAppTool = (server: McpServer, herokuRepl: HerokuREPL)
     'rename_app',
     {
       ...toolMetadata('rename_app'),
-      description:
-        `Rename a Heroku app. Its default domain and Git URL change, so existing references break (matching local Git remotes are updated). ${CONFIRMATION_COPY}`,
+      description: `Rename a Heroku app. Its default domain and Git URL change, so existing references break (matching local Git remotes are updated). ${CONFIRMATION_COPY}`,
       inputSchema: renameAppOptionsSchema.shape
     },
     async (options: RenameAppOptions): Promise<McpToolResponse> => {

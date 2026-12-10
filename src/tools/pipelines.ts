@@ -97,8 +97,7 @@ export const registerPipelinesPromoteTool = (server: McpServer, herokuRepl: Hero
     'pipelines_promote',
     {
       ...toolMetadata('pipelines_promote'),
-      description:
-        `Promote the source app's current release to downstream apps in its pipeline (default: all apps in the next stage). Waits for the promotion to finish and reports each target as succeeded or failed. Targets may include production. ${CONFIRMATION_COPY}`,
+      description: `Promote the source app's current release to downstream apps in its pipeline (default: all apps in the next stage). Waits for the promotion to finish and reports each target as succeeded or failed. Targets may include production. ${CONFIRMATION_COPY}`,
       inputSchema: pipelinesPromoteOptionsSchema.shape
     },
     async (options: PipelinesPromoteOptions): Promise<McpToolResponse> => {

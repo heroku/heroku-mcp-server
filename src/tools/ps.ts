@@ -88,8 +88,7 @@ export const registerPsScaleTool = (server: McpServer, herokuRepl: HerokuREPL): 
     'ps_scale',
     {
       ...toolMetadata('ps_scale'),
-      description:
-        `Scale dyno quantity and/or size per process type. Scaling web to 0 takes the app offline; larger sizes cost more. Omit dyno to just show the current formation (to view running dynos, use ps_list). ${CONFIRMATION_COPY}`,
+      description: `Scale dyno quantity and/or size per process type. Scaling web to 0 takes the app offline; larger sizes cost more. Omit dyno to just show the current formation (to view running dynos, use ps_list). ${CONFIRMATION_COPY}`,
       inputSchema: psScaleOptionsSchema.shape
     },
     async (options: PsScaleOptions): Promise<McpToolResponse> => {
@@ -117,8 +116,7 @@ export const registerPsRestartTool = (server: McpServer, herokuRepl: HerokuREPL)
     'ps_restart',
     {
       ...toolMetadata('ps_restart'),
-      description:
-        `Restart a specific dyno, a process type, or all dynos on an app. Briefly interrupts the affected dynos. ${CONFIRMATION_COPY}`,
+      description: `Restart a specific dyno, a process type, or all dynos on an app. Briefly interrupts the affected dynos. ${CONFIRMATION_COPY}`,
       inputSchema: psRestartOptionsSchema.shape
     },
     async (options: PsRestartOptions): Promise<McpToolResponse> => {

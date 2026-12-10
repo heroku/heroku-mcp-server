@@ -129,8 +129,7 @@ export const registerCreateAddonTool = (server: McpServer, herokuRepl: HerokuREP
     'create_addon',
     {
       ...toolMetadata('create_addon'),
-      description:
-        `Provision an add-on on an app (billed to the app owner per plan). Adds config vars and restarts the app when provisioning completes; returns before then (check get_addon_info). ${CONFIRMATION_COPY}`,
+      description: `Provision an add-on on an app (billed to the app owner per plan). Adds config vars and restarts the app when provisioning completes; returns before then (check get_addon_info). ${CONFIRMATION_COPY}`,
       inputSchema: createAddonOptionsSchema.shape
     },
     async (options: CreateAddonOptions): Promise<McpToolResponse> => {

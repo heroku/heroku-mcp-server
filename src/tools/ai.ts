@@ -71,8 +71,7 @@ export const registerProvisionAiModelTool = (server: McpServer, herokuRepl: Hero
     'provision_ai_model',
     {
       ...toolMetadata('provision_ai_model'),
-      description:
-        `Provision a Heroku Managed Inference model add-on on an app (metered billing). Adds config vars to the app. ${CONFIRMATION_COPY}`,
+      description: `Provision a Heroku Managed Inference model add-on on an app (metered billing). Adds config vars to the app. ${CONFIRMATION_COPY}`,
       inputSchema: provisionAiModelOptionsSchema.shape
     },
     async (options: ProvisionAiModelOptions): Promise<McpToolResponse> => {
@@ -187,8 +186,7 @@ export const registerMakeAiInferenceTool = (server: McpServer, herokuRepl: Herok
     'make_ai_inference',
     {
       ...toolMetadata('make_ai_inference'),
-      description:
-        `Send an inference request to a provisioned Heroku Managed Inference model (Agents API). Billed per request; agent tools in opts can run commands on the app's dynos. Writes a local file if output is set. ${CONFIRMATION_COPY}`,
+      description: `Send an inference request to a provisioned Heroku Managed Inference model (Agents API). Billed per request; agent tools in opts can run commands on the app's dynos. Writes a local file if output is set. ${CONFIRMATION_COPY}`,
       inputSchema: aiInferenceOptionsSchema.shape
     },
     async (options: AiInferenceOptions): Promise<McpToolResponse> => {

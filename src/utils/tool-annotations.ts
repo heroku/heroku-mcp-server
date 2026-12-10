@@ -89,7 +89,7 @@ export const TOOL_ANNOTATIONS = {
   list_addon_plans: { title: 'List add-on plans', readOnlyHint: true, destructiveHint: false },
 
   // Heroku Postgres
-  // Runs arbitrary SQL, including DDL and DELETE, and SQL files, so it cannot honestly be read-only.
+  // Runs arbitrary SQL, including DDL and DELETE, so it cannot honestly be read-only.
   pg_psql: { title: 'Run a SQL statement', readOnlyHint: false, destructiveHint: true },
   // One SELECT-like statement in a `BEGIN READ ONLY` transaction; see `toReadOnlyQuery`.
   pg_query: { title: 'Run a read-only SQL query', readOnlyHint: true, destructiveHint: false },
