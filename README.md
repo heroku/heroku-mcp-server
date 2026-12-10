@@ -303,8 +303,8 @@ Generate a Heroku authorization token with one of these methods:
   collaborators.
 - `create_app` - Create a new app with customizable settings for region, team, and space.
 - `rename_app` - Rename an existing app. Its default domain and Git URL change.
-- `deploy_to_heroku` - Deploy projects to Heroku with an `app.json` configuration, supporting team deployments, private
-  spaces, and environment setups.
+- `deploy_to_heroku` - Deploy code to Heroku. If the app exists, the code is built and released as a new release. If
+  not, the app is created from an `app.json` configuration, with its add-ons, dynos, team, and private space.
 - `deploy_one_off_dyno` - Run code or commands in a new one-off dyno of an existing app, with the app's deployed code
   and config vars. Supports file creation and network access. The dyno is billed while it runs.
 
@@ -320,6 +320,8 @@ Generate a Heroku authorization token with one of these methods:
 - `list_addons` - List all add-ons for all apps or for a specific app.
 - `get_addon_info` - Get detailed information about a specific add-on.
 - `create_addon` - Provision a new add-on for an app. Billed to the app owner per plan.
+- `list_addon_services` - List the add-on services available on Heroku.
+- `list_addon_plans` - List the plans for an add-on service, with their prices.
 
 ### Maintenance & Logs
 
@@ -353,6 +355,19 @@ Generate a Heroku authorization token with one of these methods:
 - `pg_maintenance` - Show database maintenance information. Requires Heroku CLI 11.0.0 or later.
 - `pg_backups` - List database backups and schedules.
 - `pg_upgrade` - Prepare, test, run or cancel a PostgreSQL version upgrade.
+
+### AI (Heroku Managed Inference and Agents)
+
+These tools are available only if the [Heroku AI CLI plugin](https://github.com/heroku/heroku-cli-plugin-ai) is
+installed. The server checks for the plugin when it starts, so restart your MCP client after installing it:
+
+```sh
+heroku plugins:install @heroku/plugin-ai
+```
+
+- `list_ai_available_models` - List the AI models you can provision, with their types and supported regions.
+- `provision_ai_model` - Provision an AI model add-on on an app. Billed by usage.
+- `make_ai_inference` - Send an inference request to a provisioned AI model.
 
 ## Debugging
 

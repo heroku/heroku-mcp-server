@@ -9,23 +9,21 @@ import { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
 
 /**
- * Schema for listing Heroku Private Spaces with output format options.
- * This schema defines the structure and validation rules for the list private spaces operation.
+ * Options for the list_private_spaces tool, which runs `heroku spaces`.
  */
 export const listPrivateSpacesOptionsSchema = z.object({
   json: z.boolean().optional().describe('JSON output for detailed space metadata, text output if false/omitted')
 });
 
 /**
- * Type definition for options when listing Heroku Private Spaces.
- * This type is derived from the listPrivateSpacesOptionsSchema and provides type safety for the list apps operation.
+ * Options for the list_private_spaces tool, derived from listPrivateSpacesOptionsSchema.
  */
 export type ListPrivateSpacesOptions = z.infer<typeof listPrivateSpacesOptionsSchema>;
 
 /**
- * Registers the list_private_spaces tool with the MCP server.
- * This tool provides information about available Heroku Private Spaces,
- * including CIDR blocks, regions, and compliance features.
+ * Registers the list_private_spaces tool, which lists the Heroku Private Spaces the user can access
+ * with their name, team, region, state, generation and creation date. With `json`, it returns the
+ * full metadata for each space.
  *
  * @param server - The MCP server instance to register the tool with
  * @param herokuRepl - The Heroku REPL instance for executing commands

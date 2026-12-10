@@ -46,7 +46,10 @@
     },
     { "name": "create_app", "description": "Create a new app with customizable settings for region, team, and space." },
     { "name": "rename_app", "description": "Rename an existing app. Its default domain and Git URL change." },
-    { "name": "deploy_to_heroku", "description": "Deploy projects to Heroku with an app.json configuration." },
+    {
+      "name": "deploy_to_heroku",
+      "description": "Deploy code to Heroku as a new release, or create a new app from an app.json configuration."
+    },
     {
       "name": "deploy_one_off_dyno",
       "description": "Run code or commands in a new one-off dyno of an existing app."
@@ -63,6 +66,8 @@
     { "name": "list_addons", "description": "List all add-ons for all apps or for a specific app." },
     { "name": "get_addon_info", "description": "Get detailed information about a specific add-on." },
     { "name": "create_addon", "description": "Provision a new add-on for an app. Billed to the app owner per plan." },
+    { "name": "list_addon_services", "description": "List the add-on services available on Heroku." },
+    { "name": "list_addon_plans", "description": "List the plans for an add-on service, with their prices." },
     {
       "name": "maintenance_on",
       "description": "Enable maintenance mode for an app. Web requests get the maintenance page."
@@ -92,6 +97,18 @@
     { "name": "pg_kill", "description": "Cancel a query, or end its connection." },
     { "name": "pg_maintenance", "description": "Show database maintenance information." },
     { "name": "pg_backups", "description": "List database backups and schedules." },
-    { "name": "pg_upgrade", "description": "Prepare, test, run or cancel a PostgreSQL version upgrade." }
+    { "name": "pg_upgrade", "description": "Prepare, test, run or cancel a PostgreSQL version upgrade." },
+    {
+      "name": "list_ai_available_models",
+      "description": "List the AI models you can provision. Requires the @heroku/plugin-ai CLI plugin."
+    },
+    {
+      "name": "provision_ai_model",
+      "description": "Provision an AI model add-on on an app. Billed by usage. Requires the @heroku/plugin-ai CLI plugin."
+    },
+    {
+      "name": "make_ai_inference",
+      "description": "Send an inference request to a provisioned AI model. Requires the @heroku/plugin-ai CLI plugin."
+    }
   ]
 }
