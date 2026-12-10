@@ -20,71 +20,24 @@ describe('setupMcpToolMocks', () => {
   });
 
   describe('callback capture', () => {
-    it('should capture callback from 4-argument tool registration', () => {
+    it('should capture the callback from registerTool(name, config, callback)', () => {
       const mocks = setupMcpToolMocks();
       const testCallback = async (): Promise<McpToolResponse> => ({
         content: [{ type: 'text', text: 'test' }]
       });
 
-      // Simulate 4-argument registration: tool(name, description, schema, callback)
-      mocks.server.tool('test_tool', 'Test description', {}, testCallback);
+      mocks.server.registerTool(
+        'test_tool',
+        {
+          title: 'Test tool',
+          description: 'Test description',
+          inputSchema: {},
+          annotations: { readOnlyHint: true }
+        },
+        testCallback
+      );
 
-      const capturedCallback = mocks.getToolCallback();
-      expect(capturedCallback).to.equal(testCallback);
+      expect(mocks.getToolCallback()).to.equal(testCallback);
     });
-
-    it('should find callback when mixed with various non-function arguments', () => {
-      const mocks = setupMcpToolMocks();
-      const testCallback = async (): Promise<McpToolResponse> => ({
-        content: [{ type: 'text', text: 'test' }]
-      });
-
-      // Simulate registration with different argument types
-      mocks.server.tool('test_tool', 'Test description', {}, { readOnlyHint: true }, testCallback);
-
-      const capturedCallback = mocks.getToolCallback();
-      expect(capturedCallback).to.equal(testCallback);
-    });
-  });
-});
-
-describe('callback capture', () => {
-  it('should capture callback from 4-argument tool registration', () => {
-    const mocks = setupMcpToolMocks();
-    const testCallback = async (): Promise<McpToolResponse> => ({
-      content: [{ type: 'text', text: 'test' }]
-    });
-
-    // Simulate 4-argument registration: tool(name, description, schema, callback)
-    mocks.server.tool('test_tool', 'Test description', {}, testCallback);
-
-    const capturedCallback = mocks.getToolCallback();
-    expect(capturedCallback).to.equal(testCallback);
-  });
-
-  it('should capture callback from 5-argument tool registration', () => {
-    const mocks = setupMcpToolMocks();
-    const testCallback = async (): Promise<McpToolResponse> => ({
-      content: [{ type: 'text', text: 'test' }]
-    });
-
-    // Simulate 5-argument registration: tool(name, description, schema, options, callback)
-    mocks.server.tool('test_tool', 'Test description', {}, {}, testCallback);
-
-    const capturedCallback = mocks.getToolCallback();
-    expect(capturedCallback).to.equal(testCallback);
-  });
-
-  it('should capture callback from 5-argument tool registration', () => {
-    const mocks = setupMcpToolMocks();
-    const testCallback = async (): Promise<McpToolResponse> => ({
-      content: [{ type: 'text', text: 'test' }]
-    });
-
-    // Simulate 5-argument registration: tool(name, description, schema, options, callback)
-    mocks.server.tool('test_tool', 'Test description', {}, {}, testCallback);
-
-    const capturedCallback = mocks.getToolCallback();
-    expect(capturedCallback).to.equal(testCallback);
   });
 });

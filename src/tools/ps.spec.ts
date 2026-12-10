@@ -20,12 +20,12 @@ describe('Process Management Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('ps_list');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -75,13 +75,13 @@ describe('Process Management Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('ps_scale');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -119,13 +119,13 @@ describe('Process Management Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('ps_restart');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {

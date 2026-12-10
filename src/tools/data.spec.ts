@@ -4,6 +4,8 @@ import {
   registerPgInfoTool,
   registerPgPsTool,
   registerPgKillTool,
+  registerPgCredentialsTool,
+  registerPgMaintenanceTool,
   registerPgBackupsTool,
   registerPgUpgradeTool
 } from './data.js';
@@ -27,13 +29,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_psql');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -145,13 +147,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_info');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -204,13 +206,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_ps');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -267,13 +269,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_kill');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -320,6 +322,68 @@ describe('PostgreSQL Tools', () => {
     });
   });
 
+  describe('pg_credentials', () => {
+    let mocks: ReturnType<typeof setupMcpToolMocks>;
+    let toolCallback: Function;
+
+    beforeEach(() => {
+      mocks = setupMcpToolMocks();
+      registerPgCredentialsTool(mocks.server, mocks.herokuRepl);
+      toolCallback = mocks.getToolCallback();
+    });
+
+    // The description promises no passwords or connection URLs. That holds because the tool only
+    // runs `pg:credentials`, which prints each credential's name, attachments and state; the
+    // `pg:credentials:url` subcommand is the one that prints secrets.
+    it('runs only pg:credentials, never a subcommand', async () => {
+      mocks.herokuRepl.executeCommand.resolves('Credential  State\ndefault     active\n');
+
+      await toolCallback({ app: 'myapp' });
+      await toolCallback({ app: 'myapp', database: 'DATABASE' });
+      expect(mocks.herokuRepl.executeCommand.firstCall.args[0]).to.equal("pg:credentials --app='myapp'");
+      expect(mocks.herokuRepl.executeCommand.secondCall.args[0]).to.equal("pg:credentials --app='myapp' -- 'DATABASE'");
+    });
+  });
+
+  describe('pg_maintenance', () => {
+    let mocks: ReturnType<typeof setupMcpToolMocks>;
+    let toolCallback: Function;
+
+    beforeEach(() => {
+      mocks = setupMcpToolMocks();
+      registerPgMaintenanceTool(mocks.server, mocks.herokuRepl);
+      toolCallback = mocks.getToolCallback();
+    });
+
+    it('should register the tool with correct parameters', () => {
+      const tool = mocks.server.registerTool;
+
+      expect(tool.calledOnce).to.be.true;
+      expect(tool.firstCall.args[0]).to.equal('pg_maintenance');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
+    });
+
+    // The CLI removed `pg:maintenance`; `data:maintenances` replaces it.
+    it('lists maintenances for every data add-on when no database is given', async () => {
+      mocks.herokuRepl.executeCommand.resolves('Addon  Status\npostgresql-curved-12345  scheduled\n');
+
+      await toolCallback({ app: 'myapp' });
+      expect(mocks.herokuRepl.executeCommand.calledOnce).to.be.true;
+      expect(mocks.herokuRepl.executeCommand.firstCall.args[0]).to.equal("data:maintenances --app='myapp'");
+    });
+
+    it('shows the most recent maintenance for one database', async () => {
+      mocks.herokuRepl.executeCommand.resolves('=== postgresql-curved-12345\nStatus: scheduled\n');
+
+      await toolCallback({ app: 'myapp', database: 'DATABASE' });
+      expect(mocks.herokuRepl.executeCommand.calledOnce).to.be.true;
+      expect(mocks.herokuRepl.executeCommand.firstCall.args[0]).to.equal(
+        "data:maintenances:info --app='myapp' -- 'DATABASE'"
+      );
+    });
+  });
+
   describe('pg:backups', () => {
     let mocks: ReturnType<typeof setupMcpToolMocks>;
     let toolCallback: Function;
@@ -331,13 +395,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_backups');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {
@@ -398,13 +462,13 @@ describe('PostgreSQL Tools', () => {
     });
 
     it('should register the tool with correct parameters', () => {
-      const tool = mocks.server.tool;
+      const tool = mocks.server.registerTool;
 
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_upgrade');
-      expect(tool.firstCall.args[1]).to.be.a('string');
-      expect(tool.firstCall.args[2]).to.be.an('object');
-      expect(tool.firstCall.args[3]).to.be.a('function');
+      expect(tool.firstCall.args[1].description).to.be.a('string');
+      expect(tool.firstCall.args[1].inputSchema).to.be.an('object');
+      expect(tool.firstCall.args[2]).to.be.a('function');
     });
 
     it('should build correct command with required parameters', async () => {

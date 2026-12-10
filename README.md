@@ -345,10 +345,10 @@ Generate a Heroku authorization token with one of these methods:
 - `pg_ps` - View active queries and execution details.
 - `pg_locks` - View database locks and identify blocking transactions.
 - `pg_outliers` - Identify resource-intensive queries.
-- `pg_credentials` - Manage database credentials and access.
+- `pg_credentials` - List database credentials and their state.
 - `pg_kill` - Terminate specific database processes.
-- `pg_maintenance` - Show database maintenance information.
-- `pg_backups` - Manage database backups and schedules.
+- `pg_maintenance` - Show database maintenance information. Requires Heroku CLI 11.0.0 or later.
+- `pg_backups` - List database backups and schedules.
 - `pg_upgrade` - Upgrade PostgreSQL to a newer version.
 
 ## Debugging

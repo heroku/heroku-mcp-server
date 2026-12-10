@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -16,10 +17,13 @@ import { McpToolResponse } from '../utils/mcp-tool-response.js';
  * @param herokuRepl Heroku REPL instance
  */
 export const registerListAiAvailableModelsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_ai_available_models',
-    'List available AI inference models',
-    z.object({}).shape,
+    {
+      ...toolMetadata('list_ai_available_models'),
+      description: 'List available AI inference models',
+      inputSchema: z.object({}).shape
+    },
     async (): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_AI_AVAILABLE_MODELS).build();
 
@@ -57,10 +61,13 @@ export type ProvisionAiModelOptions = z.infer<typeof provisionAiModelOptionsSche
  * @param herokuRepl Heroku REPL instance
  */
 export const registerProvisionAiModelTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'provision_ai_model',
-    'Provision AI model access for app',
-    provisionAiModelOptionsSchema.shape,
+    {
+      ...toolMetadata('provision_ai_model'),
+      description: `Provision AI model access for app. ${CONFIRMATION_COPY}`,
+      inputSchema: provisionAiModelOptionsSchema.shape
+    },
     async (options: ProvisionAiModelOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PROVISION_AI_MODEL)
         .addPositionalArguments({ modelName: options.modelName })
@@ -161,10 +168,13 @@ export type AiInferenceOptions = z.infer<typeof aiInferenceOptionsSchema>;
  * @param herokuRepl Heroku REPL instance
  */
 export const registerMakeAiInferenceTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'make_ai_inference',
-    'Make inference request to Heroku AI API',
-    aiInferenceOptionsSchema.shape,
+    {
+      ...toolMetadata('make_ai_inference'),
+      description: `Make inference request to Heroku AI API. ${CONFIRMATION_COPY}`,
+      inputSchema: aiInferenceOptionsSchema.shape
+    },
     async (options: AiInferenceOptions): Promise<McpToolResponse> => {
       // Passing a json string to the opts flag is brittle,
       // so we write the json to a file and pass the file path instead

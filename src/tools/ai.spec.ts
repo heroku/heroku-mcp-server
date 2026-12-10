@@ -29,8 +29,8 @@ describe('ai topic tools', () => {
     });
 
     it('registers the tool with correct name', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('list_ai_available_models');
     });
 
@@ -67,10 +67,10 @@ describe('ai topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('provision_ai_model');
-      expect(call.args[2]).to.deep.equal(provisionAiModelOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(provisionAiModelOptionsSchema.shape);
     });
 
     it('executes command successfully with required arguments', async () => {
@@ -136,10 +136,10 @@ describe('ai topic tools', () => {
     });
 
     it('registers the tool with correct name and schema', () => {
-      expect(mocks.server.tool.calledOnce).to.be.true;
-      const call = mocks.server.tool.getCall(0);
+      expect(mocks.server.registerTool.calledOnce).to.be.true;
+      const call = mocks.server.registerTool.getCall(0);
       expect(call.args[0]).to.equal('make_ai_inference');
-      expect(call.args[2]).to.deep.equal(aiInferenceOptionsSchema.shape);
+      expect(call.args[1].inputSchema).to.deep.equal(aiInferenceOptionsSchema.shape);
     });
 
     it('executes command successfully with required arguments and handles temp files', async () => {

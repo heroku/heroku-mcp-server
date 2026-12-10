@@ -3,17 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
 import * as pjson from '../package.json' with { type: 'json' };
-import * as apps from './tools/apps.js';
-import * as spaces from './tools/spaces.js';
-import * as teams from './tools/teams.js';
-import * as addons from './tools/addons.js';
-import * as data from './tools/data.js';
-import * as maintenance from './tools/maintenance.js';
-import * as ps from './tools/ps.js';
-import * as pipelines from './tools/pipelines.js';
-import * as deployToHeroku from './tools/deploy-to-heroku.js';
-import * as logs from './tools/logs.js';
-import * as ai from './tools/ai.js';
+import { registerTools } from './register-tools.js';
 import * as devCenterResource from './resources/dev-center-resource.js';
 
 import { HerokuREPL } from './repl/heroku-cli-repl.js';
@@ -61,69 +51,14 @@ for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
   process.once(signal, shutdown);
 }
 
-// App-related tools
-apps.registerListAppsTool(server, herokuRepl);
-apps.registerGetAppInfoTool(server, herokuRepl);
-apps.registerCreateAppTool(server, herokuRepl);
-apps.registerRenameAppTool(server, herokuRepl);
-
-// Maintenance mode tools
-maintenance.registerMaintenanceOnTool(server, herokuRepl);
-maintenance.registerMaintenanceOffTool(server, herokuRepl);
-
-// Logs tools
-logs.registerGetAppLogsTool(server, herokuRepl);
-
-// Space-related tools
-spaces.registerListPrivateSpacesTool(server, herokuRepl);
-
-// Team-related tools
-teams.registerListTeamsTool(server, herokuRepl);
-
-// Add-on related tools
-addons.registerListAddonsTool(server, herokuRepl);
-addons.registerGetAddonInfoTool(server, herokuRepl);
-addons.registerCreateAddonTool(server, herokuRepl);
-addons.registerListAddonServicesTool(server, herokuRepl);
-addons.registerListAddonPlansTool(server, herokuRepl);
-
-// PostgreSQL-related tools
-data.registerPgPsqlTool(server, herokuRepl);
-data.registerPgInfoTool(server, herokuRepl);
-data.registerPgPsTool(server, herokuRepl);
-data.registerPgLocksTool(server, herokuRepl);
-data.registerPgOutliersTool(server, herokuRepl);
-data.registerPgCredentialsTool(server, herokuRepl);
-data.registerPgKillTool(server, herokuRepl);
-data.registerPgMaintenanceTool(server, herokuRepl);
-data.registerPgBackupsTool(server, herokuRepl);
-data.registerPgUpgradeTool(server, herokuRepl);
-
-// Process-related tools
-ps.registerPsListTool(server, herokuRepl);
-ps.registerPsScaleTool(server, herokuRepl);
-ps.registerPsRestartTool(server, herokuRepl);
-
-// Pipelines-related tools
-pipelines.registerPipelinesCreateTool(server, herokuRepl);
-pipelines.registerPipelinesPromoteTool(server, herokuRepl);
-pipelines.registerPipelinesListTool(server, herokuRepl);
-pipelines.registerPipelinesInfoTool(server, herokuRepl);
-
-// Deploy-to-Heroku tool
-deployToHeroku.registerDeployToHerokuTool(server);
-deployToHeroku.registerDeployOneOffDynoTool(server);
-
-// AI-related tools (only register if plugin is installed)
+// AI tools are only registered if the plugin is installed
 const hasAiPlugin = isPluginInstalled('@heroku/plugin-ai');
-if (hasAiPlugin) {
-  process.stderr.write('[Plugin Check] @heroku/plugin-ai: INSTALLED - Registering AI tools\n');
-  ai.registerListAiAvailableModelsTool(server, herokuRepl);
-  ai.registerProvisionAiModelTool(server, herokuRepl);
-  ai.registerMakeAiInferenceTool(server, herokuRepl);
-} else {
-  process.stderr.write('[Plugin Check] @heroku/plugin-ai: NOT INSTALLED - Skipping AI tools\n');
-}
+process.stderr.write(
+  hasAiPlugin
+    ? '[Plugin Check] @heroku/plugin-ai: INSTALLED - Registering AI tools\n'
+    : '[Plugin Check] @heroku/plugin-ai: NOT INSTALLED - Skipping AI tools\n'
+);
+registerTools(server, herokuRepl, { includeAiTools: hasAiPlugin });
 
 // Register the Dev Center resource
 devCenterResource.registerDevCenterResource(server);

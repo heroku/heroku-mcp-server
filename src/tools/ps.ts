@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -51,10 +52,14 @@ export type PsRestartOptions = z.infer<typeof psRestartOptionsSchema>;
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPsListTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'ps_list',
-    'List and monitor Heroku app dynos. View running dynos, check status/health, monitor process states, verify configurations.',
-    psListOptionsSchema.shape,
+    {
+      ...toolMetadata('ps_list'),
+      description:
+        'List and monitor Heroku app dynos. View running dynos, check status/health, monitor process states, verify configurations.',
+      inputSchema: psListOptionsSchema.shape
+    },
     async (options: PsListOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PS)
         .addFlags({
@@ -76,10 +81,13 @@ export const registerPsListTool = (server: McpServer, herokuRepl: HerokuREPL): v
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPsScaleTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'ps_scale',
-    'Scale Heroku app dynos. Adjust quantities, change sizes, view formation details, manage resources.',
-    psScaleOptionsSchema.shape,
+    {
+      ...toolMetadata('ps_scale'),
+      description: `Scale Heroku app dynos: adjust quantities and change sizes. To only view running dynos, use ps_list. ${CONFIRMATION_COPY}`,
+      inputSchema: psScaleOptionsSchema.shape
+    },
     async (options: PsScaleOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PS_SCALE)
         .addFlags({
@@ -101,10 +109,13 @@ export const registerPsScaleTool = (server: McpServer, herokuRepl: HerokuREPL): 
  * @param herokuRepl - The Heroku REPL instance.
  */
 export const registerPsRestartTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'ps_restart',
-    'Restart Heroku app processes. Restart specific dynos, process types, or all dynos. Reset dyno states selectively.',
-    psRestartOptionsSchema.shape,
+    {
+      ...toolMetadata('ps_restart'),
+      description: `Restart Heroku app processes. Restart specific dynos, process types, or all dynos. Reset dyno states selectively. ${CONFIRMATION_COPY}`,
+      inputSchema: psRestartOptionsSchema.shape
+    },
     async (options: PsRestartOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.PS_RESTART)
         .addFlags({

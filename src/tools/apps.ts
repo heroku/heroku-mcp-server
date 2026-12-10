@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -29,10 +30,13 @@ export type ListAppsOptions = z.infer<typeof listAppsOptionsSchema>;
  * @param herokuRepl Heroku REPL instance
  */
 export const registerListAppsTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'list_apps',
-    'List Heroku apps: owned, collaborator access, team/space filtering',
-    listAppsOptionsSchema.shape,
+    {
+      ...toolMetadata('list_apps'),
+      description: 'List Heroku apps: owned, collaborator access, team/space filtering',
+      inputSchema: listAppsOptionsSchema.shape
+    },
     async (options: ListAppsOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.LIST_APPS)
         .addFlags({
@@ -69,10 +73,13 @@ export type GetAppInfoOptions = z.infer<typeof getAppInfoOptionsSchema>;
  * @param herokuRepl Heroku REPL instance
  */
 export const registerGetAppInfoTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'get_app_info',
-    'Get app details: config, dynos, addons, access, domains',
-    getAppInfoOptionsSchema.shape,
+    {
+      ...toolMetadata('get_app_info'),
+      description: 'Get app details: config, dynos, addons, access, domains',
+      inputSchema: getAppInfoOptionsSchema.shape
+    },
     async (options: GetAppInfoOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.GET_APP_INFO)
         .addFlags({
@@ -109,10 +116,13 @@ export type CreateAppOptions = z.infer<typeof createAppOptionsSchema>;
  * @param herokuRepl Heroku REPL instance
  */
 export const registerCreateAppTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'create_app',
-    'Create app: custom name, region (US/EU), team, private space',
-    createAppOptionsSchema.shape,
+    {
+      ...toolMetadata('create_app'),
+      description: 'Create app: custom name, region (US/EU), team, private space',
+      inputSchema: createAppOptionsSchema.shape
+    },
     async (options: CreateAppOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.CREATE_APP)
         .addPositionalArguments({ app: options.app })
@@ -149,10 +159,13 @@ export type RenameAppOptions = z.infer<typeof renameAppOptionsSchema>;
  * @param herokuRepl Heroku REPL instance
  */
 export const registerRenameAppTool = (server: McpServer, herokuRepl: HerokuREPL): void => {
-  server.tool(
+  server.registerTool(
     'rename_app',
-    'Rename app: validate and update app name',
-    renameAppOptionsSchema.shape,
+    {
+      ...toolMetadata('rename_app'),
+      description: `Rename app: validate and update app name. ${CONFIRMATION_COPY}`,
+      inputSchema: renameAppOptionsSchema.shape
+    },
     async (options: RenameAppOptions): Promise<McpToolResponse> => {
       const command = new CommandBuilder(TOOL_COMMAND_MAP.RENAME_APP)
         .addFlags({ app: options.app })
