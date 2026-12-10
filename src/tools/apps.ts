@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -163,7 +163,7 @@ export const registerRenameAppTool = (server: McpServer, herokuRepl: HerokuREPL)
     'rename_app',
     {
       ...toolMetadata('rename_app'),
-      description: 'Rename app: validate and update app name. Confirm with the user before calling.',
+      description: `Rename app: validate and update app name. ${CONFIRMATION_COPY}`,
       inputSchema: renameAppOptionsSchema.shape
     },
     async (options: RenameAppOptions): Promise<McpToolResponse> => {

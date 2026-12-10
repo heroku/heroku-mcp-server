@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -65,7 +65,7 @@ export const registerProvisionAiModelTool = (server: McpServer, herokuRepl: Hero
     'provision_ai_model',
     {
       ...toolMetadata('provision_ai_model'),
-      description: 'Provision AI model access for app. Confirm with the user before calling.',
+      description: `Provision AI model access for app. ${CONFIRMATION_COPY}`,
       inputSchema: provisionAiModelOptionsSchema.shape
     },
     async (options: ProvisionAiModelOptions): Promise<McpToolResponse> => {
@@ -172,7 +172,7 @@ export const registerMakeAiInferenceTool = (server: McpServer, herokuRepl: Herok
     'make_ai_inference',
     {
       ...toolMetadata('make_ai_inference'),
-      description: 'Make inference request to Heroku AI API. Confirm with the user before calling.',
+      description: `Make inference request to Heroku AI API. ${CONFIRMATION_COPY}`,
       inputSchema: aiInferenceOptionsSchema.shape
     },
     async (options: AiInferenceOptions): Promise<McpToolResponse> => {

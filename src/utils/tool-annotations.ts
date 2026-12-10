@@ -1,8 +1,10 @@
 /**
- * Single declaration site for every tool's MCP annotations, kept in line with
- * `@heroku/mcp-core`'s `TOOL_ANNOTATIONS` (the table behind the remote Heroku
- * MCP connector). Each entry declares the tool's `title` and the standard MCP
- * hints. Clients use the hints to decide how to approve a call (e.g. prompting
+ * Single declaration site for every tool's MCP annotations. It follows the rubric
+ * of `@heroku/mcp-core`'s `TOOL_ANNOTATIONS` (the table behind the remote Heroku
+ * MCP connector), but the two tool sets are mostly named differently
+ * (`ps_scale` here, `scale_formation` there), so there is no shared table to
+ * check against. The names they share agree. Each entry declares the tool's
+ * `title` and the standard MCP hints. Clients use the hints to decide how to approve a call (e.g. prompting
  * before a `destructiveHint: true` tool). The hints and `CONFIRMATION_COPY` are
  * advisory: the server does not gate calls itself, and a model that has been
  * prompt-injected can ignore the copy.

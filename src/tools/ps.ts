@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -85,8 +85,7 @@ export const registerPsScaleTool = (server: McpServer, herokuRepl: HerokuREPL): 
     'ps_scale',
     {
       ...toolMetadata('ps_scale'),
-      description:
-        'Scale Heroku app dynos: adjust quantities and change sizes. To only view running dynos, use ps_list. Confirm with the user before calling.',
+      description: `Scale Heroku app dynos: adjust quantities and change sizes. To only view running dynos, use ps_list. ${CONFIRMATION_COPY}`,
       inputSchema: psScaleOptionsSchema.shape
     },
     async (options: PsScaleOptions): Promise<McpToolResponse> => {
@@ -114,8 +113,7 @@ export const registerPsRestartTool = (server: McpServer, herokuRepl: HerokuREPL)
     'ps_restart',
     {
       ...toolMetadata('ps_restart'),
-      description:
-        'Restart Heroku app processes. Restart specific dynos, process types, or all dynos. Reset dyno states selectively. Confirm with the user before calling.',
+      description: `Restart Heroku app processes. Restart specific dynos, process types, or all dynos. Reset dyno states selectively. ${CONFIRMATION_COPY}`,
       inputSchema: psRestartOptionsSchema.shape
     },
     async (options: PsRestartOptions): Promise<McpToolResponse> => {

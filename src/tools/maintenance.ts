@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -34,8 +34,7 @@ export const registerMaintenanceOnTool = (server: McpServer, herokuRepl: HerokuR
     'maintenance_on',
     {
       ...toolMetadata('maintenance_on'),
-      description:
-        'Enable maintenance mode and redirect traffic for a Heroku app. Confirm with the user before calling.',
+      description: `Enable maintenance mode and redirect traffic for a Heroku app. ${CONFIRMATION_COPY}`,
       inputSchema: maintenanceModeOptionsSchema.shape
     },
     async (options: MaintenanceModeOptions): Promise<McpToolResponse> => {
@@ -63,7 +62,7 @@ export const registerMaintenanceOffTool = (server: McpServer, herokuRepl: Heroku
     'maintenance_off',
     {
       ...toolMetadata('maintenance_off'),
-      description: 'Disable maintenance mode and restore normal app operations. Confirm with the user before calling.',
+      description: `Disable maintenance mode and restore normal app operations. ${CONFIRMATION_COPY}`,
       inputSchema: maintenanceModeOptionsSchema.shape
     },
     async (options: MaintenanceModeOptions): Promise<McpToolResponse> => {

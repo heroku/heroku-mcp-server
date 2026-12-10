@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -161,8 +161,7 @@ export const registerPgPsqlTool = (server: McpServer, herokuRepl: HerokuREPL): v
     'pg_psql',
     {
       ...toolMetadata('pg_psql'),
-      description:
-        'Execute SQL queries: analyze, debug, modify schema, manage data. Confirm with the user before calling.',
+      description: `Execute SQL queries: analyze, debug, modify schema, manage data. ${CONFIRMATION_COPY}`,
       inputSchema: pgPsqlOptionsSchema.shape
     },
     async (options: PgPsqlOptions): Promise<McpToolResponse> => {
@@ -279,8 +278,7 @@ export const registerPgOutliersTool = (server: McpServer, herokuRepl: HerokuREPL
     'pg_outliers',
     {
       ...toolMetadata('pg_outliers'),
-      description:
-        'Find resource-heavy queries: performance, patterns, optimization. `reset` permanently clears the collected query statistics. Confirm with the user before calling.',
+      description: `Find resource-heavy queries: performance, patterns, optimization. \`reset\` permanently clears the collected query statistics. ${CONFIRMATION_COPY}`,
       inputSchema: pgOutliersOptionsSchema.shape
     },
     async (options: PgOutliersOptions): Promise<McpToolResponse> => {
@@ -339,8 +337,7 @@ export const registerPgKillTool = (server: McpServer, herokuRepl: HerokuREPL): v
     'pg_kill',
     {
       ...toolMetadata('pg_kill'),
-      description:
-        'Stop processes: stuck queries, blocking transactions, runaway operations. Confirm with the user before calling.',
+      description: `Stop processes: stuck queries, blocking transactions, runaway operations. ${CONFIRMATION_COPY}`,
       inputSchema: pgKillOptionsSchema.shape
     },
     async (options: PgKillOptions): Promise<McpToolResponse> => {
@@ -429,8 +426,7 @@ export const registerPgUpgradeTool = (server: McpServer, herokuRepl: HerokuREPL)
     'pg_upgrade',
     {
       ...toolMetadata('pg_upgrade'),
-      description:
-        'Upgrade PostgreSQL: version migration, compatibility, safety. Confirm with the user before calling.',
+      description: `Upgrade PostgreSQL: version migration, compatibility, safety. ${CONFIRMATION_COPY}`,
       inputSchema: pgUpgradeOptionsSchema.shape
     },
     async (options: PgUpgradeOptions): Promise<McpToolResponse> => {

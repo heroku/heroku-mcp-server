@@ -4,6 +4,7 @@ import {
   registerPgInfoTool,
   registerPgPsTool,
   registerPgKillTool,
+  registerPgCredentialsTool,
   registerPgMaintenanceTool,
   registerPgBackupsTool,
   registerPgUpgradeTool
@@ -318,6 +319,29 @@ describe('PostgreSQL Tools', () => {
         ],
         isError: true
       });
+    });
+  });
+
+  describe('pg_credentials', () => {
+    let mocks: ReturnType<typeof setupMcpToolMocks>;
+    let toolCallback: Function;
+
+    beforeEach(() => {
+      mocks = setupMcpToolMocks();
+      registerPgCredentialsTool(mocks.server, mocks.herokuRepl);
+      toolCallback = mocks.getToolCallback();
+    });
+
+    // The description promises no passwords or connection URLs. That holds because the tool only
+    // runs `pg:credentials`, which prints each credential's name, attachments and state; the
+    // `pg:credentials:url` subcommand is the one that prints secrets.
+    it('runs only pg:credentials, never a subcommand', async () => {
+      mocks.herokuRepl.executeCommand.resolves('Credential  State\ndefault     active\n');
+
+      await toolCallback({ app: 'myapp' });
+      await toolCallback({ app: 'myapp', database: 'DATABASE' });
+      expect(mocks.herokuRepl.executeCommand.firstCall.args[0]).to.equal("pg:credentials --app='myapp'");
+      expect(mocks.herokuRepl.executeCommand.secondCall.args[0]).to.equal("pg:credentials --app='myapp' -- 'DATABASE'");
     });
   });
 

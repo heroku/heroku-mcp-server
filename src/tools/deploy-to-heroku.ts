@@ -4,7 +4,7 @@ import { AppSetup, Build, Dyno } from '@heroku-cli/schema';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { AppJson, type EnvironmentVariables, readAppJson } from '../utils/read-app-json.js';
 import AppService from '../services/app-service.js';
 import SourceService from '../services/source-service.js';
@@ -646,7 +646,7 @@ export const registerDeployToHerokuTool = (server: McpServer): void => {
       ...toolMetadata('deploy_to_heroku'),
       description:
         'Use for all deployments. Deploys new/existing apps, with or without teams/spaces, and env vars to Heroku. ' +
-        'Ask for app name if missing. Requires valid app.json via appJson param. Confirm with the user before calling.',
+        `Ask for app name if missing. Requires valid app.json via appJson param. ${CONFIRMATION_COPY}`,
       inputSchema: deployToHerokuSchema.shape
     },
     async (options: DeployToHerokuParams): Promise<McpToolResponse> => {
@@ -711,7 +711,7 @@ export const deployOneOffDynoSchema = z
   .strict();
 
 const execToolSchemaDescription = `
-Run code/commands in Heroku one-off dyno with network and filesystem access. Confirm with the user before calling.
+Run code/commands in Heroku one-off dyno with network and filesystem access. ${CONFIRMATION_COPY}
 
 Requirements:
 - Show command output

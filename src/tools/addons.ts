@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -123,7 +123,7 @@ export const registerCreateAddonTool = (server: McpServer, herokuRepl: HerokuREP
     'create_addon',
     {
       ...toolMetadata('create_addon'),
-      description: 'Create add-on: specify service, plan, custom names. Confirm with the user before calling.',
+      description: `Create add-on: specify service, plan, custom names. ${CONFIRMATION_COPY}`,
       inputSchema: createAddonOptionsSchema.shape
     },
     async (options: CreateAddonOptions): Promise<McpToolResponse> => {

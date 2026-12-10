@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleCliOutput } from '../utils/handle-cli-output.js';
-import { toolMetadata } from '../utils/tool-annotations.js';
+import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
@@ -90,8 +90,7 @@ export const registerPipelinesPromoteTool = (server: McpServer, herokuRepl: Hero
     'pipelines_promote',
     {
       ...toolMetadata('pipelines_promote'),
-      description:
-        'Promotes apps between pipeline stages with configurable target applications. Confirm with the user before calling.',
+      description: `Promotes apps between pipeline stages with configurable target applications. ${CONFIRMATION_COPY}`,
       inputSchema: pipelinesPromoteOptionsSchema.shape
     },
     async (options: PipelinesPromoteOptions): Promise<McpToolResponse> => {
