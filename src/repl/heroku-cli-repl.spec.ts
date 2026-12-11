@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { HerokuREPL } from './heroku-cli-repl.js';
+import { handleCliOutput } from '../utils/handle-cli-output.js';
 import * as pjson from '../../package.json' with { type: 'json' };
 
 const VERSION = pjson.default.version;
@@ -465,6 +466,7 @@ describe('HerokuREPL', () => {
       replWithError['initializeProcess']();
       expect(fatalSpy.called).to.be.true;
       const mcpError = fatalSpy.firstCall.args[0];
+      expect(mcpError.isError).to.be.true;
       expect(mcpError.content[0].text).to.include('Startup error: spawn failed');
       badSpawn.restore();
     });
@@ -476,6 +478,7 @@ describe('HerokuREPL', () => {
       mockProcess.emit('error', error);
       expect(fatalSpy.called).to.be.true;
       const mcpError = fatalSpy.firstCall.args[0];
+      expect(mcpError.isError).to.be.true;
       expect(mcpError.content[0].text).to.include('Startup error: process error');
     });
 
@@ -485,6 +488,7 @@ describe('HerokuREPL', () => {
       mockProcess.stdout.emit('data', 'Warning: --repl is not a heroku command.');
       expect(fatalSpy.called).to.be.true;
       const mcpError = fatalSpy.firstCall.args[0];
+      expect(mcpError.isError).to.be.true;
       expect(mcpError.content[0].text).to.include('Your Heroku CLI version does not support --repl mode');
     });
   });
@@ -545,6 +549,7 @@ describe('HerokuREPL', () => {
 
       const result = await r.executeCommand('apps');
       expect(result).to.include('No suitable Heroku CLI found');
+      expect(handleCliOutput(result).isError).to.be.true;
       expect(fatalSpy.called).to.be.true;
 
       r[Symbol.dispose]();
@@ -566,6 +571,7 @@ describe('HerokuREPL', () => {
 
       const result = await r.executeCommand('apps');
       expect(result).to.include('spawn boom');
+      expect(handleCliOutput(result).isError).to.be.true;
       expect(fatalSpy.called).to.be.true;
 
       r[Symbol.dispose]();
@@ -671,6 +677,7 @@ describe('HerokuREPL', () => {
 
       const result = await pending;
       expect(result).to.include('shut down before the command completed');
+      expect(handleCliOutput(result).isError).to.be.true;
     });
   });
 

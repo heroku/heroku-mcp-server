@@ -383,6 +383,17 @@ export class HerokuREPL extends EventEmitter {
   }
 
   /**
+   * Wraps text in the error markers, so `handleCliOutput` reports it to the MCP client as an
+   * error (`isError: true`) rather than as the command's output.
+   *
+   * @param details the error text
+   * @returns the marked error text
+   */
+  private static asError(details: string): string {
+    return `<<<ERROR>>>\n${details}\n<<<END ERROR>>>`;
+  }
+
+  /**
    * Builds the error result for a command that timed out. It carries the error markers so
    * `handleCliOutput` reports it as an error rather than as the command's output.
    *
@@ -403,7 +414,7 @@ export class HerokuREPL extends EventEmitter {
         printed.length > MAX_TIMEOUT_OUTPUT_LENGTH ? `…${printed.slice(-MAX_TIMEOUT_OUTPUT_LENGTH)}` : printed;
       details += `\nOutput before the timeout:\n${tail}`;
     }
-    return `<<<ERROR>>>\n${details}\n<<<END ERROR>>>`;
+    return HerokuREPL.asError(details);
   }
 
   /**
@@ -435,8 +446,9 @@ export class HerokuREPL extends EventEmitter {
    * @param message the error text to surface and resolve pending commands with
    */
   private handleFatal(message: string): void {
-    this.emit('fatalError', handleCliOutput(message));
-    this.failPendingCommands(message);
+    const error = HerokuREPL.asError(message);
+    this.emit('fatalError', handleCliOutput(error));
+    this.failPendingCommands(error);
   }
 
   /**
@@ -560,8 +572,9 @@ export class HerokuREPL extends EventEmitter {
     // Settle any in-flight/queued commands so their awaiters don't hang when the
     // instance is disposed. (The signal-handler dispose path exits the process,
     // but a programmatic dispose should not strand pending callers.)
+    const shutDown = HerokuREPL.asError('The REPL process was shut down before the command completed.');
     while (this.commandQueue.length > 0) {
-      this.commandQueue.shift()?.resolver('The REPL process was shut down before the command completed.');
+      this.commandQueue.shift()?.resolver(shutDown);
     }
     this.pauseIteratorResolver?.();
     clearTimeout(this.commandTimeoutId);
