@@ -5,6 +5,24 @@ All notable changes to the Heroku Platform MCP Server will be documented in this
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and uses
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.3.0](https://github.com/heroku/heroku-mcp-server/compare/mcp-server-v1.2.15...mcp-server-v1.3.0) (2026-12-11)
+
+
+### Features
+
+* declare title and safety annotations on every tool ([#327](https://github.com/heroku/heroku-mcp-server/issues/327)) ([4c0b230](https://github.com/heroku/heroku-mcp-server/commit/4c0b230a59b21290f02a073844115770297b4191))
+
+
+### Bug Fixes
+
+* close tool-safety gaps ([#328](https://github.com/heroku/heroku-mcp-server/issues/328)) ([80cd8b5](https://github.com/heroku/heroku-mcp-server/commit/80cd8b5fbd098095e299c393cf0a9d0cc2b2243a))
+
+
+### Dependencies
+
+* bump cross-spawn from 7.0.6 to 7.1.2 ([#322](https://github.com/heroku/heroku-mcp-server/issues/322)) ([04b458b](https://github.com/heroku/heroku-mcp-server/commit/04b458bf17d56c218c76476a2c5351fea2acc825))
+* bump tar-stream from 3.2.2 to 3.3.0 ([#321](https://github.com/heroku/heroku-mcp-server/issues/321)) ([04fded6](https://github.com/heroku/heroku-mcp-server/commit/04fded62ba5e573fb5d3a3cf8e0cfd6d4ea6a28a))
+
 ## [1.2.15](https://github.com/heroku/heroku-mcp-server/compare/mcp-server-v1.2.14...mcp-server-v1.2.15) (2026-11-20)
 
 
