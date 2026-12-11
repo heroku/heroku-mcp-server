@@ -6,6 +6,11 @@ import * as pjson from '../../package.json' with { type: 'json' };
 
 const VERSION = pjson.default.version;
 
+// Lets already-queued promise continuations run. The REPL dispatches a command to stdin from an
+// async iterator, so a test that emits output right after executeCommand() would otherwise race
+// the dispatch (which clears the output buffer). setImmediate is real even when timers are faked.
+const settle = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
 describe('HerokuREPL', () => {
   let repl: HerokuREPL;
   let mockProcess: EventEmitter & {
@@ -15,6 +20,7 @@ describe('HerokuREPL', () => {
     kill: sinon.SinonStub;
   };
   let spawnStub: sinon.SinonStub;
+  let spawnSyncStub: sinon.SinonStub;
 
   beforeEach(() => {
     // Create mock process with stdin, stdout, and stderr streams
@@ -30,6 +36,13 @@ describe('HerokuREPL', () => {
     })();
     // Stub the spawn function
     spawnStub = sinon.stub(HerokuREPL, 'spawn').returns(mockProcess as any);
+    // Stub the CLI probe too. Unstubbed, every test ran a real `heroku version` (or `npx --version`)
+    // in beforeEach: ~0.5s on a dev machine and enough to blow the 2s hook timeout on a loaded runner.
+    spawnSyncStub = sinon.stub(HerokuREPL, 'spawnSync').returns({
+      error: null,
+      status: 0,
+      stdout: 'heroku/11.0.0 (darwin-x64) node-v18.17.0'
+    } as any);
 
     // Idle teardown disabled (0) for the shared fixture so these tests are not
     // affected by the idle timer; the dedicated idle tests opt back in.
@@ -65,11 +78,20 @@ describe('HerokuREPL', () => {
   });
 
   describe('executeCommand', () => {
+    // The 500ms command timeout runs on a fake clock. Real timers made these tests slow, and a
+    // test that left a timer behind could emit onto the next test's mockProcess.
+    let clock: sinon.SinonFakeTimers;
+
+    beforeEach(() => {
+      clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
     it('should queue and execute commands', async () => {
       const commandPromise = repl.executeCommand('apps');
+      await settle();
 
       // Simulate process output
-      setTimeout(() => mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>'));
+      mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>');
 
       const result = await commandPromise;
       expect(result).to.include('Command output');
@@ -78,11 +100,13 @@ describe('HerokuREPL', () => {
     it('should handle multiple commands in sequence', async () => {
       const command1Promise = repl.executeCommand('apps');
       const command2Promise = repl.executeCommand('addons');
+      await settle();
 
-      setTimeout(() => mockProcess.stdout.emit('data', 'Command 1 output\n<<<END RESULTS>>>'));
-      setTimeout(() => mockProcess.stdout.emit('data', 'Command 2 output\n<<<END RESULTS>>>'));
-
+      mockProcess.stdout.emit('data', 'Command 1 output\n<<<END RESULTS>>>');
       const result1 = await command1Promise;
+      // The second command is only dispatched once the first has resolved.
+      await settle();
+      mockProcess.stdout.emit('data', 'Command 2 output\n<<<END RESULTS>>>');
       const result2 = await command2Promise;
 
       expect(result1).to.include('Command 1 output');
@@ -91,9 +115,10 @@ describe('HerokuREPL', () => {
 
     it('should capture stderr output', async () => {
       const commandPromise = repl.executeCommand('apps');
+      await settle();
 
-      setTimeout(() => mockProcess.stderr.emit('data', 'Warning message'));
-      setTimeout(() => mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>'));
+      mockProcess.stderr.emit('data', 'Warning message');
+      mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>');
 
       const result = await commandPromise;
       expect(result).to.include('Warning message');
@@ -101,21 +126,37 @@ describe('HerokuREPL', () => {
 
     it('should timeout if command takes too long', async () => {
       const commandPromise = repl.executeCommand('apps');
+      await settle();
 
-      setTimeout(() => mockProcess.stdout.emit('data', 'This is taking too long...\n'), 600);
+      await clock.tickAsync(500);
 
       const result = await commandPromise;
       expect(result).to.include('The command printed no new output for 500ms');
     });
 
+    it('does not time out while the command keeps printing', async () => {
+      const commandPromise = repl.executeCommand('apps');
+      await settle();
+
+      // Each chunk of output restarts the no-new-output timer, so 800ms of total runtime is fine.
+      await clock.tickAsync(400);
+      mockProcess.stdout.emit('data', 'still working\n');
+      await clock.tickAsync(400);
+      mockProcess.stdout.emit('data', 'done\n<<<END RESULTS>>>');
+
+      const result = await commandPromise;
+      expect(result).to.include('still working');
+      expect(result).to.not.include('printed no new output');
+    });
+
     // A command stuck on a CLI prompt prints the prompt and then stalls; the model needs that text.
     it('returns the output printed before a timeout, marked as an error', async () => {
       const commandPromise = repl.executeCommand('addons:create heroku-redis:mini --app=myapp');
+      await settle();
 
-      setTimeout(() => {
-        mockProcess.stdout.emit('data', '<<<BEGIN RESULTS>>>\n');
-        mockProcess.stderr.emit('data', 'To proceed, type myapp or re-run this command with --confirm myapp');
-      }, 50);
+      mockProcess.stdout.emit('data', '<<<BEGIN RESULTS>>>\n');
+      mockProcess.stderr.emit('data', 'To proceed, type myapp or re-run this command with --confirm myapp');
+      await clock.tickAsync(500);
 
       const result = await commandPromise;
       expect(result).to.match(/^<<<ERROR>>>/);
@@ -126,7 +167,11 @@ describe('HerokuREPL', () => {
     });
 
     it('says the outcome of a timed-out command is unknown', async () => {
-      const result = await repl.executeCommand('pg:upgrade:run --app=myapp');
+      const commandPromise = repl.executeCommand('pg:upgrade:run --app=myapp');
+      await settle();
+      await clock.tickAsync(500);
+
+      const result = await commandPromise;
       expect(result).to.include('outcome is unknown');
       expect(result).to.include('check the current state before retrying');
     });
@@ -134,7 +179,10 @@ describe('HerokuREPL', () => {
     it('strips terminal color codes from the output before a timeout', async () => {
       const commandPromise = repl.executeCommand('addons:create heroku-redis:mini --app=myapp');
 
-      setTimeout(() => mockProcess.stderr.emit('data', '\u001B[33mTo proceed, type myapp\u001B[39m'), 50);
+      await settle();
+
+      mockProcess.stderr.emit('data', '\u001B[33mTo proceed, type myapp\u001B[39m');
+      await clock.tickAsync(500);
 
       const result = await commandPromise;
       expect(result).to.include('Output before the timeout:\nTo proceed, type myapp\n');
@@ -144,8 +192,10 @@ describe('HerokuREPL', () => {
     it('keeps the line break between stderr and stdout', async () => {
       const commandPromise = repl.executeCommand('apps');
 
-      setTimeout(() => mockProcess.stderr.emit('data', 'Warning message\n'));
-      setTimeout(() => mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>'));
+      await settle();
+
+      mockProcess.stderr.emit('data', 'Warning message\n');
+      mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>');
 
       const result = await commandPromise;
       expect(result).to.include('Warning message\nCommand output');
@@ -154,7 +204,10 @@ describe('HerokuREPL', () => {
     it('keeps only the end of long output from a timed-out command', async () => {
       const commandPromise = repl.executeCommand('logs --tail');
 
-      setTimeout(() => mockProcess.stdout.emit('data', `${'x'.repeat(5000)}PROMPT`), 50);
+      await settle();
+
+      mockProcess.stdout.emit('data', `${'x'.repeat(5000)}PROMPT`);
+      await clock.tickAsync(500);
 
       const result = await commandPromise;
       expect(result).to.include('…');
@@ -196,7 +249,7 @@ describe('HerokuREPL', () => {
       expect(writtenValue).to.equal(command + '\n');
 
       // Clean up the outstanding command promise.
-      setTimeout(() => mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>'));
+      mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>');
       await commandPromise;
     });
   });
@@ -225,10 +278,12 @@ describe('HerokuREPL', () => {
         }
       })();
 
-      // Clean up the command
-      setTimeout(() => mockProcess.stdout.emit('data', 'Output\n<<<END RESULTS>>>'));
+      // Let both consumers dispatch the command before it completes.
+      await settle();
+      mockProcess.stdout.emit('data', 'Output\n<<<END RESULTS>>>');
       await commandPromise;
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Let the second consumer receive the resolved value.
+      await settle();
       expect(commands[0]).to.equal('Output\n<<<END RESULTS>>>');
     });
   });
@@ -365,7 +420,8 @@ describe('HerokuREPL', () => {
 
       // First command completes normally.
       const first = idleRepl.executeCommand('apps');
-      setTimeout(() => mockProcess.stdout.emit('data', 'first output\n<<<END RESULTS>>>'));
+      await settle();
+      mockProcess.stdout.emit('data', 'first output\n<<<END RESULTS>>>');
       expect(await first).to.include('first output');
 
       // Simulate the idle timer firing while the queue is empty.
@@ -375,8 +431,9 @@ describe('HerokuREPL', () => {
       // A command issued after teardown must respawn the process AND actually
       // resolve — not hang. The respawned process signals ready, then returns.
       const second = idleRepl.executeCommand('addons');
-      setTimeout(() => mockProcess.stdout.emit('data', 'heroku >'), 0);
-      setTimeout(() => mockProcess.stdout.emit('data', 'second output\n<<<END RESULTS>>>'), 10);
+      mockProcess.stdout.emit('data', 'heroku >');
+      await settle();
+      mockProcess.stdout.emit('data', 'second output\n<<<END RESULTS>>>');
       expect(await second).to.include('second output');
 
       idleRepl[Symbol.dispose]();
@@ -438,7 +495,8 @@ describe('HerokuREPL', () => {
 
       // First command completes, draining the queue and parking the iterator.
       const first = r.executeCommand('apps');
-      setTimeout(() => mockProcess.stdout.emit('data', 'first\n<<<END RESULTS>>>'));
+      await settle();
+      mockProcess.stdout.emit('data', 'first\n<<<END RESULTS>>>');
       expect(await first).to.include('first');
 
       // Unexpected close (code 1) restarts the process and calls pauseQueue().
@@ -448,7 +506,8 @@ describe('HerokuREPL', () => {
 
       // A command issued after the close must reach stdin and actually resolve.
       const second = r.executeCommand('addons');
-      setTimeout(() => mockProcess.stdout.emit('data', 'second\n<<<END RESULTS>>>'));
+      await settle();
+      mockProcess.stdout.emit('data', 'second\n<<<END RESULTS>>>');
       expect(await second).to.include('second');
 
       r[Symbol.dispose]();
@@ -456,7 +515,7 @@ describe('HerokuREPL', () => {
 
     it('settles a queued command instead of hanging when no CLI is available', async () => {
       repl[Symbol.dispose]();
-      const spawnSyncStub = sinon.stub(HerokuREPL, 'spawnSync').returns({
+      spawnSyncStub.returns({
         error: new Error('not found'),
         status: 1,
         stdout: ''
@@ -476,7 +535,6 @@ describe('HerokuREPL', () => {
       expect(fatalSpy.called).to.be.true;
 
       r[Symbol.dispose]();
-      spawnSyncStub.restore();
     });
 
     it('settles a queued command instead of hanging when spawn throws', async () => {
@@ -505,6 +563,7 @@ describe('HerokuREPL', () => {
       repl[Symbol.dispose]();
       spawnStub.resetHistory();
 
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const r = new HerokuREPL(500, 0);
       r['initializeProcess']();
       void (async () => {
@@ -514,7 +573,9 @@ describe('HerokuREPL', () => {
       })();
 
       // Never emit 'heroku >': the process is up but never ready to dispatch.
-      const result = await r.executeCommand('apps');
+      const pending = r.executeCommand('apps');
+      await clock.tickAsync(500);
+      const result = await pending;
       expect(result).to.include('The command printed no new output for 500ms');
 
       r[Symbol.dispose]();
@@ -523,6 +584,7 @@ describe('HerokuREPL', () => {
     it('settles a queued command if the process restarted by a timeout never becomes ready', async () => {
       repl[Symbol.dispose]();
 
+      const clock = sinon.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       const r = new HerokuREPL(300, 0);
       r['initializeProcess']();
       void (async () => {
@@ -533,7 +595,10 @@ describe('HerokuREPL', () => {
 
       const first = r.executeCommand('apps');
       const second = r.executeCommand('addons');
+      // The first command times out and restarts the process; the second then gets its own timeout.
+      await clock.tickAsync(300);
       expect(await first).to.include('The command printed no new output for 300ms');
+      await clock.tickAsync(300);
       expect(await second).to.include('The command printed no new output for 300ms');
 
       r[Symbol.dispose]();
@@ -541,12 +606,8 @@ describe('HerokuREPL', () => {
 
     it('resolves the CLI once and reuses it across respawns', () => {
       repl[Symbol.dispose]();
-      const spawnSyncStub = sinon.stub(HerokuREPL, 'spawnSync');
-      spawnSyncStub.withArgs('heroku', ['version'], sinon.match.any).returns({
-        error: null,
-        status: 0,
-        stdout: 'heroku/11.0.0 (darwin-x64) node-v18.17.0'
-      } as any);
+      // The fixture's default stub already reports heroku 11; just count the probes.
+      spawnSyncStub.resetHistory();
 
       const r = new HerokuREPL(500, 0);
       r['initializeProcess']();
@@ -557,7 +618,6 @@ describe('HerokuREPL', () => {
       expect(herokuProbes).to.equal(1);
 
       r[Symbol.dispose]();
-      spawnSyncStub.restore();
     });
 
     it('ignores late stdout from a torn-down process', () => {
@@ -602,21 +662,17 @@ describe('HerokuREPL', () => {
   });
 
   describe('getHerokuCliCommandAndArgs', () => {
-    let spawnSyncStub: sinon.SinonStub;
     let fatalSpy: sinon.SinonSpy;
 
     beforeEach(() => {
-      spawnSyncStub = sinon.stub(HerokuREPL, 'spawnSync');
+      // Start from an unconfigured stub: drop the fixture's default "heroku 11" answer.
+      spawnSyncStub.reset();
       fatalSpy = sinon.spy();
       repl.on('fatalError', fatalSpy);
-      // The shared fixture already resolved (and now caches) a CLI via the real
-      // spawnSync in its beforeEach. Clear that cache so these tests exercise the
-      // resolver against the stub rather than returning the cached real result.
+      // The shared fixture already resolved (and now caches) a CLI in its beforeEach.
+      // Clear that cache so these tests exercise the resolver against the stubs
+      // configured below rather than the cached default.
       repl['resolvedCli'] = undefined;
-    });
-
-    afterEach(() => {
-      spawnSyncStub.restore();
     });
 
     it('should prefer the local heroku CLI (>= 10.10.0) over npx, without checking npx', () => {
