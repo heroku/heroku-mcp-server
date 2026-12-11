@@ -7,6 +7,7 @@ import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
+import { revealCredentialsField } from '../utils/reveal-credentials.js';
 
 /**
  * Schema for app logs retrieval with filtering options
@@ -15,7 +16,8 @@ export const getAppGetAppLogsOptionsSchema = z.object({
   app: z.string().describe('Heroku app name. Cedar-generation apps only: on Fir apps the CLI streams logs instead'),
   dynoName: z.string().optional().describe('Format: web.1/worker.2. Excludes processType'),
   source: z.string().optional().describe('app=application, heroku=platform. Default: all'),
-  processType: z.string().optional().describe('Process type, e.g. web or worker (all its dynos). Excludes dynoName')
+  processType: z.string().optional().describe('Process type, e.g. web or worker (all its dynos). Excludes dynoName'),
+  revealCredentials: revealCredentialsField
 });
 
 /**

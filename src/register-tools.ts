@@ -12,6 +12,7 @@ import * as pipelines from './tools/pipelines.js';
 import * as deployToHeroku from './tools/deploy-to-heroku.js';
 import * as logs from './tools/logs.js';
 import * as ai from './tools/ai.js';
+import { type RedactionOptions, redactionOptionsFromEnv, withCredentialRedaction } from './utils/scrubbed-tool.js';
 
 /**
  * Registers every tool the server exposes. Kept apart from `index.ts` so tests can register the
@@ -21,12 +22,16 @@ import * as ai from './tools/ai.js';
  * @param herokuRepl - The Heroku REPL instance for executing commands
  * @param options - Registration options
  * @param options.includeAiTools - Register the AI tools, which need `@heroku/plugin-ai`
+ * @param options.redaction - Credential redaction settings; defaults to the environment
  */
 export const registerTools = (
-  server: McpServer,
+  rawServer: McpServer,
   herokuRepl: HerokuREPL,
-  { includeAiTools }: { includeAiTools: boolean }
+  { includeAiTools, redaction = redactionOptionsFromEnv() }: { includeAiTools: boolean; redaction?: RedactionOptions }
 ): void => {
+  // Every tool registers through this server, so none can return output that skipped redaction.
+  const server = withCredentialRedaction(rawServer, redaction);
+
   // App-related tools
   apps.registerListAppsTool(server, herokuRepl);
   apps.registerGetAppInfoTool(server, herokuRepl);

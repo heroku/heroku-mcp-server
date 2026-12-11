@@ -9,6 +9,7 @@ import { toReadOnlyQuery } from '../utils/read-only-sql.js';
 import { assertNoMetaCommand, toSingleLine } from '../utils/psql-command.js';
 import type { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import type { McpToolResponse } from '../utils/mcp-tool-response.js';
+import { revealCredentialsField } from '../utils/reveal-credentials.js';
 
 /**
  * Rejects parameters a tool doesn't take. By default unknown keys are dropped silently, so a call
@@ -40,7 +41,8 @@ export const pgPsqlOptionsSchema = z.strictObject(
       .optional()
       .describe(
         'Database identifier: config var, name, ID, alias. Format: APP_NAME::DB for other apps. Default: DATABASE_URL'
-      )
+      ),
+    revealCredentials: revealCredentialsField
   },
   rejectUnknownKeys('pg_psql takes SQL in command only; it does not run SQL files.')
 );
@@ -63,7 +65,8 @@ export const pgQueryOptionsSchema = z.object({
     .optional()
     .describe(
       'Database identifier: config var, name, ID, alias. Format: APP_NAME::DB for other apps. Default: DATABASE_URL'
-    )
+    ),
+  revealCredentials: revealCredentialsField
 });
 
 export type PgQueryOptions = z.infer<typeof pgQueryOptionsSchema>;

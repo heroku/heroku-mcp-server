@@ -10,6 +10,7 @@ import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
+import { revealCredentialsField } from '../utils/reveal-credentials.js';
 /**
  * Register list_ai_available_models tool
  *
@@ -166,8 +167,9 @@ export const aiInferenceOptionsSchema = z.object({
     .string()
     .optional()
     .describe(
-      'Local file path to write the response to instead of printing it (final message; all completions if json)'
-    )
+      'Local file path to write the response to instead of printing it (final message; all completions if json). The file is written by the Heroku CLI and is NOT redacted'
+    ),
+  revealCredentials: revealCredentialsField
 });
 
 /**
@@ -186,7 +188,7 @@ export const registerMakeAiInferenceTool = (server: McpServer, herokuRepl: Herok
     'make_ai_inference',
     {
       ...toolMetadata('make_ai_inference'),
-      description: `Send an inference request to a provisioned Heroku Managed Inference model (Agents API). Billed per request; agent tools in opts can run commands on the app's dynos. Writes a local file if output is set. ${CONFIRMATION_COPY}`,
+      description: `Send an inference request to a provisioned Heroku Managed Inference model (Agents API). Billed per request; agent tools in opts can run commands on the app's dynos. Writes a local file if output is set; that file is not redacted. ${CONFIRMATION_COPY}`,
       inputSchema: aiInferenceOptionsSchema.shape
     },
     async (options: AiInferenceOptions): Promise<McpToolResponse> => {

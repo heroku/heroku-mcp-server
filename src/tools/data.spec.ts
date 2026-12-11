@@ -591,7 +591,13 @@ describe('PostgreSQL Tools', () => {
       expect(tool.calledOnce).to.be.true;
       expect(tool.firstCall.args[0]).to.equal('pg_query');
       expect(tool.firstCall.args[1].annotations).to.include({ readOnlyHint: true, destructiveHint: false });
-      expect(tool.firstCall.args[1].inputSchema).to.have.keys('command', 'credential', 'app', 'database');
+      expect(tool.firstCall.args[1].inputSchema).to.have.keys(
+        'command',
+        'credential',
+        'app',
+        'database',
+        'revealCredentials'
+      );
     });
 
     it('runs the query in a read-only transaction', async () => {
