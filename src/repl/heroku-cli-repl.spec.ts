@@ -97,6 +97,17 @@ describe('HerokuREPL', () => {
       expect(result).to.include('Command output');
     });
 
+    it('stops the timeout once a command completes', async () => {
+      const commandPromise = repl.executeCommand('apps');
+      await settle();
+      mockProcess.stdout.emit('data', 'Command output\n<<<END RESULTS>>>');
+      await commandPromise;
+
+      // A timer left running would restart the CLI process a timeout after every command.
+      await clock.tickAsync(500);
+      expect(spawnStub.calledOnce).to.be.true;
+    });
+
     it('should handle multiple commands in sequence', async () => {
       const command1Promise = repl.executeCommand('apps');
       const command2Promise = repl.executeCommand('addons');
@@ -429,8 +440,10 @@ describe('HerokuREPL', () => {
       expect(idleRepl['process']).to.be.undefined;
 
       // A command issued after teardown must respawn the process AND actually
-      // resolve — not hang. The respawned process signals ready, then returns.
+      // resolve — not hang. Let the iterator wake and park before the respawned
+      // process signals ready, so only the ready handler can dispatch the command.
       const second = idleRepl.executeCommand('addons');
+      await settle();
       mockProcess.stdout.emit('data', 'heroku >');
       await settle();
       mockProcess.stdout.emit('data', 'second output\n<<<END RESULTS>>>');
