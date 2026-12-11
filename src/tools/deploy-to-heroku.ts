@@ -4,6 +4,8 @@ import { AppSetup, Build, Dyno } from '@heroku-cli/schema';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
+import { redactError, redactText } from '../utils/redact.js';
+import { revealCredentialsField } from '../utils/reveal-credentials.js';
 import { CONFIRMATION_COPY, toolMetadata } from '../utils/tool-annotations.js';
 import { AppJson, type EnvironmentVariables, readAppJson } from '../utils/read-app-json.js';
 import AppService from '../services/app-service.js';
@@ -396,7 +398,8 @@ export class DeployToHeroku extends AbortController {
         rejectUnauthorized: true,
         showStatus: true,
         onStatusChange: (status: string): void => {
-          console.log(`Dyno status: ${status}`);
+          // stderr: stdout carries the MCP protocol
+          console.error(redactText(`Dyno status: ${status}`).text);
         }
       });
 
@@ -409,7 +412,7 @@ export class DeployToHeroku extends AbortController {
           try {
             await this.dynoService.stop(name, dyno.id!, this.requestInit);
           } catch (error) {
-            console.warn('Failed to stop dyno:', error);
+            console.warn(`Failed to stop dyno: ${redactError(error)}`);
           }
         };
         setTimeout(() => void timeoutFunc(), timeToLive * 1000);
@@ -641,7 +644,8 @@ export const deployToHerokuSchema = z
       .describe('Environment variables overriding app.json values. New apps only.'),
     appJson: z
       .string()
-      .describe(`App.json config for deployment. Must follow schema: ${JSON.stringify(appJsonSchema, null, 0)}`)
+      .describe(`App.json config for deployment. Must follow schema: ${JSON.stringify(appJsonSchema, null, 0)}`),
+    revealCredentials: revealCredentialsField
   })
   .strict();
 
@@ -723,7 +727,8 @@ export const deployOneOffDynoSchema = z
       .describe('Source files to include in dyno.'),
     size: z.string().optional().describe('Dyno size.').default('standard-1x'),
     timeToLive: z.number().optional().describe('Dyno lifetime in seconds.').default(3600),
-    env: z.record(z.string(), z.any()).optional().describe('Dyno environment variables.')
+    env: z.record(z.string(), z.any()).optional().describe('Dyno environment variables.'),
+    revealCredentials: revealCredentialsField
   })
   .strict();
 
