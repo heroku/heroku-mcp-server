@@ -180,13 +180,13 @@ describe('HerokuREPL', () => {
     it('redacts the output before a timeout before it cuts it to the last 2000 characters', async () => {
       const url = ['postgres', '://admin:', 'Sup3rSecretPassw0rd', '@db.example.com:5432/d1'].join('');
       const commandPromise = repl.executeCommand('pg:credentials:url --app=myapp');
+      await settle();
 
       // The cut lands inside the password, which no pattern matches once the start of the URL is gone.
-      setTimeout(() => {
-        mockProcess.stdout.emit('data', '<<<BEGIN RESULTS>>>\n');
-        // The last 2000 characters start 5 characters into the password: 14 + 23 + 1963.
-        mockProcess.stdout.emit('data', `line one\nConnection URL: ${url}${'z'.repeat(1963)}`);
-      }, 50);
+      mockProcess.stdout.emit('data', '<<<BEGIN RESULTS>>>\n');
+      // The last 2000 characters start 5 characters into the password: 14 + 23 + 1963.
+      mockProcess.stdout.emit('data', `line one\nConnection URL: ${url}${'z'.repeat(1963)}`);
+      await clock.tickAsync(500);
 
       const result = await commandPromise;
       expect(result).to.include('Output before the timeout:\n…');
