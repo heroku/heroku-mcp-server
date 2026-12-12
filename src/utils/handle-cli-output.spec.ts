@@ -62,6 +62,36 @@ describe('handleCliOutput', () => {
     });
   });
 
+  describe('startup errors', () => {
+    const startupMessage =
+      '[Heroku MCP Server Error] The Heroku CLI could not be started, so Heroku tools cannot run until this is ' +
+      'fixed. Do not retry the command. Tell the user what went wrong and pass on the steps in the details below, ' +
+      'such as installing or upgrading the Heroku CLI. ';
+
+    it('tells the model to relay a startup error instead of ignoring its install steps', () => {
+      const output =
+        '<<<ERROR>>>\nStartup error: Your Heroku CLI does not support REPL mode. Upgrade the Heroku CLI to version ' +
+        '10.10.0 or higher.\n<<<END ERROR>>>';
+      const result: McpToolResponse = handleCliOutput(output);
+
+      expect(result).to.deep.equal({
+        isError: true,
+        content: [{ type: 'text', text: `${startupMessage}Details:\n${output}` }]
+      });
+      expect(result.content[0].text).not.to.include('Ignore any Heroku CLI command suggestions');
+    });
+
+    it('keeps the standard prefix for an error that only mentions a startup error later on', () => {
+      const output = '<<<ERROR>>>\nCommand failed. Startup error: not really\n<<<END ERROR>>>';
+      const result: McpToolResponse = handleCliOutput(output);
+
+      expect(result).to.deep.equal({
+        isError: true,
+        content: [{ type: 'text', text: `${baseMessage}Details:\n${output}` }]
+      });
+    });
+  });
+
   describe('success handling', () => {
     it('handles normal output without error markers', () => {
       const output = 'Command executed successfully\nWith multiple lines\nof output';
