@@ -8,7 +8,7 @@ import * as devCenterResource from './resources/dev-center-resource.js';
 
 import { HerokuREPL } from './repl/heroku-cli-repl.js';
 import { isPluginInstalled } from './utils/plugin-detector.js';
-import { redactText } from './utils/redact.js';
+import { redactValue } from './utils/redact.js';
 import { redactionOptionsFromEnv, serverInstructions, startupNotices } from './utils/scrubbed-tool.js';
 
 const VERSION = pjson.default.version;
@@ -45,7 +45,9 @@ const herokuRepl = new HerokuREPL(requestTimeout, idleTimeout);
 // next call. Exiting here would crash the whole server on a single bad respawn.
 herokuRepl.on('fatalError', (mcpError) => {
   // The error text can echo CLI output, so it is redacted even when tool-output redaction is off.
-  process.stderr.write(redactText(JSON.stringify(mcpError)).text + '\n');
+  // Each string is redacted before it is serialized: JSON escapes (`\n`, `\"`) would hide a
+  // `NAME=value` line or a private key from the patterns.
+  process.stderr.write(JSON.stringify(redactValue(mcpError).value) + '\n');
 });
 
 // Clean up the Heroku CLI REPL process on shutdown so it is not left running as

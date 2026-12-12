@@ -77,6 +77,15 @@ describe('reveal-credentials', () => {
       expect(line.endsWith('...')).to.equal(true);
     });
 
+    it('redacts before it shortens, so a value cut at the limit does not show its start', () => {
+      const url = ['postgres', '://admin:', 'Sup3rSecretPassw0rd', '@db.example.com:5432/d1'].join('');
+      // 8 + 166 + 4 characters, then 'postgres://admin:' (17) and 5 characters of the password.
+      const sql = `select '${'a'.repeat(166)}', '${url}'`;
+      const [line] = describeRequest('pg_query', { command: sql });
+      expect(line).to.not.include('Sup3r');
+      expect(line).to.not.include('admin:');
+    });
+
     it('shows the database argument and the dyno command', () => {
       expect(describeRequest('pg_psql', { command: 'select 1', database: 'other-app::DB' })).to.deep.equal([
         'SQL: select 1',

@@ -100,8 +100,9 @@ const toDetail = (value: unknown): string | undefined => {
   if (!raw) return undefined;
   // eslint-disable-next-line no-control-regex
   const oneLine = raw.replaceAll(/[\s\u0000-\u001F\u007F\u0085\u2028\u2029]+/g, ' ').trim();
-  const shown = oneLine.length > MAX_DETAIL_CHARS ? `${oneLine.slice(0, MAX_DETAIL_CHARS)}...` : oneLine;
-  return redactText(shown).text;
+  // Redacted before it is shortened, so a cut cannot leave part of a value the patterns no longer match.
+  const redacted = redactText(oneLine).text;
+  return redacted.length > MAX_DETAIL_CHARS ? `${redacted.slice(0, MAX_DETAIL_CHARS)}...` : redacted;
 };
 
 /**
