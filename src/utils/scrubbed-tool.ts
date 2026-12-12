@@ -2,7 +2,16 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js';
 
 import type { McpToolResponse } from './mcp-tool-response.js';
-import { mapStrings, MAX_SCAN_CHARS, redactError, redactText, redactValue, type RedactionBudget } from './redact.js';
+// ESLint's object-curly-newline wants one name per line here, and Prettier would join them.
+// prettier-ignore
+import {
+  mapStrings,
+  MAX_SCAN_CHARS,
+  redactError,
+  redactText,
+  type RedactionBudget,
+  redactValue,
+} from './redact.js';
 import {
   describeRequest,
   isRevealTool,
@@ -321,6 +330,10 @@ type ToolCallback = (...args: any[]) => unknown;
 /** How much of a model-supplied output path a note repeats. */
 const MAX_NOTE_PATH_CHARS = 200;
 
+// Whitespace, control and line-separator characters, and brackets, which could end a note early.
+// eslint-disable-next-line no-control-regex
+const NOTE_PATH_UNSAFE = /[\s\u0000-\u001F\u007F\u0085\u2028\u2029[\]]+/g;
+
 /**
  * Per-tool notes for limits that scrubbing cannot cover, added to a result whatever it contains.
  *
@@ -332,10 +345,7 @@ function limitNotes(tool: string, args: Record<string, unknown>): string[] {
   if (tool === 'make_ai_inference' && typeof args.output === 'string' && args.output) {
     // The path comes from the model, so it is quoted, kept to one line and shortened before it goes
     // into a note that speaks for the server.
-    // eslint-disable-next-line no-control-regex
-    const oneLine = redactText(
-      args.output.replaceAll(/[\s\u0000-\u001F\u007F\u0085\u2028\u2029[\]]+/g, ' ')
-    ).text.trim();
+    const oneLine = redactText(args.output.replaceAll(NOTE_PATH_UNSAFE, ' ')).text.trim();
     const path = oneLine.length > MAX_NOTE_PATH_CHARS ? `${oneLine.slice(0, MAX_NOTE_PATH_CHARS)}...` : oneLine;
     return [
       note(
