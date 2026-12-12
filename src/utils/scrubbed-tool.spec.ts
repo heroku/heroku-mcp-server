@@ -173,7 +173,9 @@ describe('credential redaction wrapper', () => {
       expect(footerFor(1)).to.equal('[1 value that looks like a credential was redacted.]');
     });
 
-    it('scrubs output past the scan cap instead of returning it raw', async () => {
+    it('scrubs output past the scan cap instead of returning it raw', async function () {
+      // Scanning 10 MB takes well under a second locally but can pass mocha's 2 s default on CI runners.
+      this.timeout(30_000);
       harness = await makeHarness({ toolOutput: `${'x'.repeat(MAX_SCAN_CHARS)}\n${TOKEN}` });
       const result = await harness.call('get_app_logs', { app: 'my-app' });
       expect(JSON.stringify(result)).to.not.include(TOKEN);
