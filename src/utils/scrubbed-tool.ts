@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientCapabilities } from '@modelcontextprotocol/sdk/types.js';
 
 import type { McpToolResponse } from './mcp-tool-response.js';
-import { mapStrings, MAX_SCAN_CHARS, redactError, redactText, redactValue } from './redact.js';
+import { mapStrings, MAX_SCAN_CHARS, redactError, redactText, redactValue, type RedactionBudget } from './redact.js';
 import {
   describeRequest,
   isRevealTool,
@@ -21,6 +21,9 @@ export const ALLOW_REVEAL_VARIABLE = 'HEROKU_MCP_ALLOW_CREDENTIAL_REVEAL';
 /** How long a consent prompt waits for an answer. The SDK's default is 60 seconds. */
 export const ELICITATION_TIMEOUT_MS = 120_000;
 
+/** How long an "Allow for 20 minutes" grant lasts. */
+export const SESSION_GRANT_TTL_MS = 20 * 60_000;
+
 export type RedactionOptions = {
   /** Redact tool output. False only through the kill switch. */
   enabled: boolean;
@@ -30,6 +33,8 @@ export type RedactionOptions = {
   elicitationTimeoutMs: number;
   /** Where the server's own log lines go. Must never be stdout, which carries the protocol. */
   log: (line: string) => void;
+  /** The clock, in milliseconds, for grant expiry. Defaults to `Date.now`. */
+  now?: () => number;
 };
 
 const writeToStderr = (line: string): void => {
@@ -94,8 +99,18 @@ export function serverInstructions(options: RedactionOptions): string | undefine
   );
 }
 
-export const footerFor = (count: number): string =>
-  `[${count} values that look like credentials were redacted. Don't request a reveal unless the user asks to see them.]`;
+const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
+/**
+ * The note added after redacted output.
+ *
+ * @param count - How many values were redacted
+ * @param revealable - Whether the tool takes `revealCredentials`, so the model can ask for a reveal
+ * @returns The footer text
+ */
+export const footerFor = (count: number, revealable = false): string =>
+  `[${count === 1 ? '1 value that looks like a credential was' : `${count} values that look like credentials were`} redacted.` +
+  `${revealable ? " Don't request a reveal unless the user asks for one." : ''}]`;
 
 const NOTE_PREFIX = '[Heroku MCP Server note:';
 const note = (message: string): string => `${NOTE_PREFIX} ${message}]`;
@@ -108,18 +123,16 @@ const LOOKALIKE_PREFIX = '[tool output] ';
  * pose as this server. The footer and the notes are separate content items, so a line that looks
  * like one is never ours.
  */
-const LOOKALIKE_LINE = /^(?=.*(?:values? that look like credentials|\[Heroku MCP Server note))/gim;
+const LOOKALIKE_LINE = /^(?=.*(?:values? that looks? like (?:a )?credentials?|\[Heroku MCP Server note))/gim;
 
 const neutralizeLookalikes = (value: string): string => value.replaceAll(LOOKALIKE_LINE, LOOKALIKE_PREFIX);
 
-const supportsFormElicitation = (capabilities: ClientCapabilities | undefined): boolean => {
-  const elicitation = capabilities?.elicitation;
-  if (!elicitation) return false;
-  // A bare `{}` means form support, as in the spec before URL mode existed.
-  return elicitation.form !== undefined || Object.keys(elicitation).length === 0;
-};
-
-const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+/**
+ * Whether the client can show a form prompt. The SDK rewrites a bare `elicitation: {}` (the spec
+ * before URL mode existed) to `{ form: {} }` when it parses `initialize`, so `form` covers both.
+ */
+const supportsFormElicitation = (capabilities: ClientCapabilities | undefined): boolean =>
+  capabilities?.elicitation?.form !== undefined;
 
 type Decision = { reveal: boolean; note: string };
 
@@ -128,8 +141,11 @@ type Decision = { reveal: boolean; note: string };
  * is already in hand when this runs; nothing here executes a command again.
  */
 class RevealConsent {
-  /** `tool` and owning app, for "Allow for this session". In memory only, so it ends with the process. */
-  private readonly sessionGrants = new Set<string>();
+  /**
+   * `tool` and owning app, for "Allow for 20 minutes", mapped to when the grant expires. In memory
+   * only, so it also ends with the process.
+   */
+  private readonly sessionGrants = new Map<string, number>();
 
   public constructor(
     private readonly server: McpServer,
@@ -138,6 +154,20 @@ class RevealConsent {
 
   private static grantKey(tool: string, app: string): string {
     return `${tool}\u0000${app}`;
+  }
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  /** Whether an unexpired grant covers `tool` on `app`. An expired grant is dropped. */
+  private hasGrant(tool: string, app: string): boolean {
+    const key = RevealConsent.grantKey(tool, app);
+    const expiresAt = this.sessionGrants.get(key);
+    if (expiresAt === undefined) return false;
+    if (this.now() < expiresAt) return true;
+    this.sessionGrants.delete(key);
+    return false;
   }
 
   public async decide(
@@ -150,7 +180,7 @@ class RevealConsent {
     const values = plural(found, 'credential-like value');
 
     if (this.options.allowReveal) {
-      this.logReveal(tool, target, found, 'override');
+      this.logReveal(tool, args, target, found, 'override');
       return {
         reveal: true,
         note: note(`${values} shown unredacted because the server was started with ${ALLOW_REVEAL_VARIABLE}=true.`)
@@ -158,12 +188,12 @@ class RevealConsent {
     }
 
     const canGrantSession = SESSION_GRANT_TOOLS.has(tool) && target.app !== undefined;
-    if (canGrantSession && this.sessionGrants.has(RevealConsent.grantKey(tool, target.app!))) {
-      this.logReveal(tool, target, found, 'session grant');
+    if (canGrantSession && this.hasGrant(tool, target.app!)) {
+      this.logReveal(tool, args, target, found, 'session grant');
       return {
         reveal: true,
         note: note(
-          `${values} shown unredacted under an "Allow for this session" grant the user gave for ${tool} on ${target.app}.`
+          `${values} shown unredacted under an "Allow for 20 minutes" grant the user gave for ${tool} on ${target.app}.`
         )
       };
     }
@@ -181,13 +211,16 @@ class RevealConsent {
     const answer = await this.ask(tool, args, target, found, canGrantSession, signal);
     if ('choice' in answer) {
       const { choice } = answer;
-      if (choice === 'session') this.sessionGrants.add(RevealConsent.grantKey(tool, target.app!));
-      this.logReveal(tool, target, found, choice === 'session' ? 'user, session grant' : 'user');
+      if (choice === 'session') {
+        this.sessionGrants.set(RevealConsent.grantKey(tool, target.app!), this.now() + SESSION_GRANT_TTL_MS);
+      }
+
+      this.logReveal(tool, args, target, found, choice === 'session' ? 'user, session grant' : 'user');
       return {
         reveal: true,
         note: note(
           choice === 'session'
-            ? `${values} shown unredacted because the user approved this reveal and allowed ${tool} on ${target.app} for this session.`
+            ? `${values} shown unredacted because the user approved this reveal and allowed ${tool} on ${target.app} for 20 minutes.`
             : `${values} shown unredacted because the user approved this reveal.`
         )
       };
@@ -210,7 +243,7 @@ class RevealConsent {
   ): Promise<{ choice: 'once' | 'session' } | { denied: string }> {
     const choices = [{ const: 'once', title: 'Show once' }];
     if (canGrantSession) {
-      choices.push({ const: 'session', title: 'Allow for this session' });
+      choices.push({ const: 'session', title: 'Allow for 20 minutes' });
     }
 
     const message = [
@@ -264,15 +297,29 @@ class RevealConsent {
     }
   }
 
-  /** One line per reveal: the tool, the target and how many values, never the values. */
-  private logReveal(tool: string, target: RevealTarget, found: number, via: string): void {
+  /**
+   * One line per reveal: the tool, the target, what was run (one line, redacted) and how many values,
+   * never the values.
+   */
+  private logReveal(
+    tool: string,
+    args: Record<string, unknown>,
+    target: RevealTarget,
+    found: number,
+    via: string
+  ): void {
+    const request = describeRequest(tool, args);
     this.options.log(
-      `[Credential Redaction] revealed ${found} values: tool=${tool} target=${target.app ?? UNRESOLVED} via=${via}`
+      `[Credential Redaction] revealed ${found} values: tool=${tool} target=${target.app ?? UNRESOLVED} via=${via}` +
+        (request.length > 0 ? ` request=${JSON.stringify(request.join(' | '))}` : '')
     );
   }
 }
 
 type ToolCallback = (...args: any[]) => unknown;
+
+/** How much of a model-supplied output path a note repeats. */
+const MAX_NOTE_PATH_CHARS = 200;
 
 /**
  * Per-tool notes for limits that scrubbing cannot cover, added to a result whatever it contains.
@@ -283,7 +330,18 @@ type ToolCallback = (...args: any[]) => unknown;
  */
 function limitNotes(tool: string, args: Record<string, unknown>): string[] {
   if (tool === 'make_ai_inference' && typeof args.output === 'string' && args.output) {
-    return [note(`the response was written to ${args.output} by the Heroku CLI. That file is NOT redacted.`)];
+    // The path comes from the model, so it is quoted, kept to one line and shortened before it goes
+    // into a note that speaks for the server.
+    // eslint-disable-next-line no-control-regex
+    const oneLine = redactText(
+      args.output.replaceAll(/[\s\u0000-\u001F\u007F\u0085\u2028\u2029[\]]+/g, ' ')
+    ).text.trim();
+    const path = oneLine.length > MAX_NOTE_PATH_CHARS ? `${oneLine.slice(0, MAX_NOTE_PATH_CHARS)}...` : oneLine;
+    return [
+      note(
+        `the response was written to the --output file ${JSON.stringify(path)} by the Heroku CLI. That file is NOT redacted.`
+      )
+    ];
   }
 
   return [];
@@ -326,38 +384,42 @@ function wrapHandler(
       const redacted = redactText(error instanceof Error ? error.message : String(error));
       return {
         isError: true,
-        content: [textItem(redacted.text), ...(redacted.count > 0 ? [textItem(footerFor(redacted.count))] : [])]
+        content: [
+          textItem(redacted.text),
+          // An error is never revealed, so the footer does not mention a reveal.
+          ...(redacted.count > 0 ? [textItem(footerFor(redacted.count))] : [])
+        ]
       } satisfies McpToolResponse;
     }
 
     const clean = mapStrings(result, neutralizeLookalikes);
     const extraNotes = limitNotes(name, args).map((line) => textItem(line));
 
-    // Duplicated fields (the deploy tools repeat `content` in `message` and `data`) would double the
-    // count, so the larger of the two is the number of values.
-    const budget = { remaining: MAX_SCAN_CHARS };
+    // One budget and one set of seen strings for the whole result: the deploy tools repeat their
+    // output in `content`, `message` and `data`, and a repeated string is counted once.
+    const budget: RedactionBudget = { remaining: MAX_SCAN_CHARS, seen: new Map() };
     const { content, ...rest } = clean;
     const scrubbedContent = redactValue(content, budget);
     const scrubbedRest = redactValue(rest, budget);
-    const found = Math.max(scrubbedContent.count, scrubbedRest.count);
+    const found = scrubbedContent.count + scrubbedRest.count;
+    // Always the scrubbed copy, even when nothing matched: output past the scan cap is cut there.
+    const redacted = { ...scrubbedRest.value, content: scrubbedContent.value ?? [] };
 
-    if (found === 0) return { ...clean, content: [...(clean.content ?? []), ...extraNotes] };
+    if (found === 0) return { ...redacted, content: [...redacted.content, ...extraNotes] };
 
-    const redacted = { ...scrubbedRest.value, content: scrubbedContent.value };
     // An error is never revealed, whatever the request.
-    if (revealCredentials === true && isRevealTool(name) && !result.isError) {
+    const revealable = isRevealTool(name) && !result.isError;
+    const footer = textItem(footerFor(found, revealable));
+    if (revealCredentials === true && revealable) {
       const decision = await consent.decide(name, args, found, (extra as { signal?: AbortSignal } | undefined)?.signal);
       if (decision.reveal) {
-        return { ...clean, content: [...clean.content, ...extraNotes, textItem(decision.note)] };
+        return { ...clean, content: [...(clean.content ?? []), ...extraNotes, textItem(decision.note)] };
       }
 
-      return {
-        ...redacted,
-        content: [...redacted.content, ...extraNotes, textItem(footerFor(found)), textItem(decision.note)]
-      };
+      return { ...redacted, content: [...redacted.content, ...extraNotes, footer, textItem(decision.note)] };
     }
 
-    return { ...redacted, content: [...redacted.content, ...extraNotes, textItem(footerFor(found))] };
+    return { ...redacted, content: [...redacted.content, ...extraNotes, footer] };
   };
 }
 

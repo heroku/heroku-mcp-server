@@ -1,6 +1,14 @@
 import { expect } from 'chai';
 
-import { mapStrings, MAX_SCAN_CHARS, REDACTED, redactError, redactText, redactValue } from './redact.js';
+import {
+  isSensitiveName,
+  mapStrings,
+  MAX_SCAN_CHARS,
+  REDACTED,
+  redactError,
+  redactText,
+  redactValue
+} from './redact.js';
 
 /*
  * Every fake credential is built from pieces so the source never holds a string that secret scanners
@@ -195,6 +203,122 @@ describe('redactText', () => {
     });
   });
 
+  describe('private keys', () => {
+    const MULTILINE_PEM = [
+      '-----BEGIN RSA ',
+      'PRIVATE KEY-----\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8wggE7AgEAAkEA\nq7BFUvzEXAMPLEbody2ndLine0123456789abcdefABCDEF==\n',
+      '-----END RSA ',
+      'PRIVATE KEY-----'
+    ].join('');
+
+    for (const [label, text] of [
+      ['an env line with a sensitive name', `SSH_PRIVATE_KEY=${MULTILINE_PEM}\nNEXT=1`],
+      ['an env line with a plain name', `FOO=${MULTILINE_PEM}\nNEXT=1`],
+      ['a quoted env value', `SSH_PRIVATE_KEY="${MULTILINE_PEM}"\nNEXT=1`],
+      ['an inline pair', `app[web.1]: private_key=${MULTILINE_PEM}\nNEXT=1`]
+    ]) {
+      it(`redacts the whole body of a multi-line key in ${label}`, () => {
+        const { text: out, count } = redactText(text);
+        expect(out).to.not.include('MIIBVQIBADAN');
+        expect(out).to.not.include('body2ndLine');
+        expect(out).to.not.include('-----END');
+        expect(out).to.include('NEXT=1');
+        expect(count).to.equal(1);
+      });
+    }
+  });
+
+  describe('name=value pairs inside a line', () => {
+    for (const [label, text, secret] of [
+      ['a logfmt password', 'at=info user=alice password=hunter2hunter2 status=200', 'hunter2hunter2'],
+      [
+        'an env var in a prefixed log line',
+        '2026-12-11T10:00:00+00:00 app[web.1]: SECRET_KEY=abc123def456',
+        'abc123def456'
+      ],
+      ['a CLI flag', 'running: deploy --token=abc123def456 --app my-app', 'abc123def456'],
+      ['a double-quoted value', 'config api_key="abc 123 def"', 'abc 123 def'],
+      ['a single-quoted value', "set client_secret='abc123def456'", 'abc123def456'],
+      ['a camelCase name', 'auth apiKey=abc123def456 ok', 'abc123def456'],
+      ['a dashed name', 'header x-api-key=abc123def456', 'abc123def456'],
+      ['a value in a query string', 'GET /cb?state=1&client_secret=abc123def456&x=1', 'abc123def456']
+    ]) {
+      it(`redacts ${label}`, () => {
+        const { text: out, count } = redactText(text);
+        expect(out).to.not.include(secret);
+        expect(count).to.equal(1);
+      });
+    }
+
+    it('keeps the text around a redacted pair', () => {
+      expect(redactText('at=info password=hunter2hunter2 status=200').text).to.equal(
+        `at=info password=${REDACTED} status=200`
+      );
+    });
+  });
+
+  describe('sensitive names', () => {
+    const benign = [
+      'PASSENGERS',
+      'MONKEY',
+      'KEYSPACE',
+      'KEY_COUNT',
+      'MAX_TOKENS',
+      'PUBLIC_KEY',
+      'PUBLIC_KEY_ID',
+      'AWS_ACCESS_KEY_ID',
+      'PASS_THROUGH',
+      'TOKEN_TTL',
+      'PWD',
+      'SESSION_TIMEOUT',
+      'COOKIE_DOMAIN',
+      'AUTH_ENABLED',
+      'SALT_ROUNDS',
+      'WEB_CONCURRENCY',
+      'max_tokens',
+      'status_code',
+      'request_id'
+    ];
+    const sensitive = [
+      'DATABASE_URL',
+      'REDIS_URI',
+      'SECRET_KEY_BASE',
+      'DB_PASSWORD',
+      'DB_PASS',
+      'DB_PWD',
+      'STRIPE_API_KEY',
+      'FAKE_API_TOKEN',
+      'GITHUB_TOKEN_V2',
+      'AWS_SECRET_ACCESS_KEY',
+      'BASIC_AUTH',
+      'SENTRY_DSN',
+      'HASH_SALT',
+      'ADMIN_SESSION',
+      'AUTH_COOKIE',
+      'SSH_PRIVATE_KEY',
+      'GPG_PASSPHRASE',
+      'GOOGLE_CREDENTIALS',
+      'apiKey',
+      'accessToken',
+      'client_secret',
+      'x-api-key'
+    ];
+
+    for (const name of benign) {
+      it(`leaves ${name} alone`, () => {
+        expect(isSensitiveName(name)).to.equal(false);
+        expect(redactText(`${name}=some-value`).text).to.equal(`${name}=some-value`);
+      });
+    }
+
+    for (const name of sensitive) {
+      it(`redacts ${name}`, () => {
+        expect(isSensitiveName(name)).to.equal(true);
+        expect(redactText(`${name}=some-value`).text).to.equal(`${name}=${REDACTED}`);
+      });
+    }
+  });
+
   describe('size', () => {
     it('drops the text past the cap instead of returning it unscanned', () => {
       const text = `${'a'.repeat(100)}${GITHUB}`;
@@ -237,13 +361,30 @@ describe('redactText', () => {
         `${'x'.repeat(5000)}@\n`,
         `${' '.repeat(5000)}=\n`,
         `${'AB_'.repeat(2000)}\n`,
-        `${'?code'.repeat(1000)}\n`
+        `${'?code'.repeat(1000)}\n`,
+        `${'a='.repeat(2000)}\n`,
+        `${'-'.repeat(5000)}=x\n`,
+        `${'a.'.repeat(3000)}=\n`,
+        `password=${'"'.repeat(3000)}\n`,
+        `${'token'.repeat(1000)}=${'v'.repeat(5000)}\n`
       ];
       let big = '';
       while (big.length < 5 * 1024 * 1024) big += adversarial.join('');
       const started = Date.now();
       redactText(big);
       expect(Date.now() - started).to.be.lessThan(20_000);
+    });
+
+    it('scans a 5 MB logfmt log within a few seconds', function () {
+      this.timeout(30_000);
+      const line =
+        'at=info method=GET path="/items" host=example.com request_id=abc fwd="1.2.3.4" dyno=web.1 connect=1ms service=5ms status=200 bytes=512 password=hunter2hunter2\n';
+      const big = line.repeat(Math.ceil((5 * 1024 * 1024) / line.length));
+      const started = Date.now();
+      const { text } = redactText(big);
+      expect(text).to.not.include('hunter2hunter2');
+      expect(text).to.include('status=200');
+      expect(Date.now() - started).to.be.lessThan(10_000);
     });
 
     it('has a cap that covers the 5 MB case', () => {
@@ -276,8 +417,24 @@ describe('redactValue', () => {
   });
 
   it('shares one scan budget across the strings of a value', () => {
-    const { value } = redactValue({ a: 'x'.repeat(60), b: GITHUB }, { remaining: 70 });
+    const { value } = redactValue({ a: 'x'.repeat(60), b: `${'y'.repeat(300)}${GITHUB}` }, { remaining: 70 });
     expect(JSON.stringify(value)).to.not.include(GITHUB);
+    expect(value.b).to.include('Output truncated');
+  });
+
+  it('scans short strings in full even past the budget, so fields such as type survive', () => {
+    const { value } = redactValue({ a: 'x'.repeat(100), type: 'text', b: GITHUB }, { remaining: 10 });
+    expect(value.type).to.equal('text');
+    expect(value.b).to.equal(REDACTED);
+  });
+
+  it('counts a string that appears more than once only once', () => {
+    const output = `Deploy log ${GITHUB}`;
+    const budget = { remaining: MAX_SCAN_CHARS };
+    const first = redactValue({ content: [{ type: 'text', text: output }] }, budget);
+    const second = redactValue({ message: output, data: { output, other: `x ${AWS}` } }, budget);
+    expect(first.count + second.count).to.equal(2);
+    expect(second.value.message).to.equal(first.value.content[0].text);
   });
 
   it('drops structures nested too deeply', () => {

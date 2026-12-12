@@ -18,11 +18,107 @@ export const MAX_SCAN_CHARS = 10 * 1024 * 1024;
 const truncatedMarker = (omitted: number): string =>
   `\n[Output truncated: ${omitted} more characters were not shown because the output was too large to scan for credentials.]`;
 
+/** Name segments that make a name sensitive wherever they appear: `SECRET_KEY_BASE`, `DB_PASSWORD_OLD`. */
+const SENSITIVE_SEGMENTS = new Set([
+  'APIKEY',
+  'CREDENTIAL',
+  'CREDENTIALS',
+  'KEY',
+  'KEYS',
+  'PASSPHRASE',
+  'PASSWD',
+  'PASSWORD',
+  'SECRET',
+  'SECRETS',
+  'TOKEN'
+]);
+
 /**
- * Words that make an env-style variable name sensitive. Over-redacting is cheap here because a user
- * can reveal the value, so this is a substring match (`MAX_TOKENS` is redacted too).
+ * Segments that make a name sensitive only as its last segment: `DB_PASS` and `SENTRY_DSN` are
+ * redacted, `PASS_THROUGH` and `SESSION_TIMEOUT` are not.
  */
-const SENSITIVE_NAME = /SECRET|TOKEN|PASS|CREDENTIAL|KEY|_URL$|^URL$/;
+const SENSITIVE_LAST_SEGMENTS = new Set([
+  'AUTH',
+  'COOKIE',
+  'DSN',
+  'PASS',
+  'PW',
+  'PWD',
+  'SALT',
+  'SESSION',
+  'URI',
+  'URL'
+]);
+
+/**
+ * Segments that, right after a sensitive one, name something about the secret rather than the secret
+ * itself: `KEY_COUNT`, `TOKEN_TTL`, `AWS_ACCESS_KEY_ID`.
+ */
+const QUALIFIER_SEGMENTS = new Set([
+  'COUNT',
+  'DIR',
+  'DISABLED',
+  'ENABLED',
+  'EXPIRES',
+  'EXPIRY',
+  'FILE',
+  'FORMAT',
+  'HEADER',
+  'ID',
+  'IDS',
+  'LEN',
+  'LENGTH',
+  'LIMIT',
+  'NAME',
+  'PATH',
+  'PREFIX',
+  'SIZE',
+  'TIMEOUT',
+  'TTL',
+  'TYPE',
+  'VERSION'
+]);
+
+/**
+ * Whether a variable or parameter name looks like it holds a credential. Names are split into
+ * segments (`_`, `.`, `-` and camelCase boundaries), so `MAX_TOKENS`, `PASSENGERS` and `KEYSPACE`
+ * survive while `apiKey`, `x-api-key` and `client_secret` are redacted. Over-redacting is cheap here
+ * because a user can reveal the value, so ties go to redacting (`DEFAULT_URL` is redacted).
+ *
+ * @param name - A name such as `DATABASE_URL` or `accessToken`
+ * @returns Whether a value under this name should be redacted
+ */
+export function isSensitiveName(name: string): boolean {
+  const segments = name
+    .replaceAll(/([a-z\d])([A-Z])/g, '$1_$2')
+    .toUpperCase()
+    .split(/[_.-]+/)
+    .filter(Boolean);
+  const last = segments.length - 1;
+  return segments.some((segment, index) => {
+    if (index === last && SENSITIVE_LAST_SEGMENTS.has(segment)) {
+      // A bare `PWD` is the shell's working directory.
+      return !(segments.length === 1 && (segment === 'PWD' || segment === 'PW'));
+    }
+
+    if (!SENSITIVE_SEGMENTS.has(segment)) return false;
+    if (index < last && QUALIFIER_SEGMENTS.has(segments[index + 1])) return false;
+    // A public key is not a secret.
+    return !(segment.startsWith('KEY') && segments[index - 1] === 'PUBLIC');
+  });
+}
+
+/**
+ * The start of a PEM private key. A value that starts with one is left to js-blanket's PEM pattern,
+ * which redacts the body and END line across newlines; a line-based pattern would redact only the
+ * BEGIN line and let the body through.
+ */
+const PEM_HEADER = /["']?-----BEGIN (?:[A-Z\d]+ ){0,4}PRIVATE KEY(?: BLOCK)?-----/y;
+
+const startsWithPrivateKey = (text: string, at: number): boolean => {
+  PEM_HEADER.lastIndex = at;
+  return PEM_HEADER.test(text);
+};
 
 /**
  * `NAME=value` and `NAME: value` lines, as printed by `env`, `heroku config` and `.env` files, which
@@ -31,6 +127,15 @@ const SENSITIVE_NAME = /SECRET|TOKEN|PASS|CREDENTIAL|KEY|_URL$|^URL$/;
  * Whether the name is sensitive is decided in the callback, which keeps the regex simple and bounded.
  */
 const ENV_LINE = /^([ \t]{0,32}(?:export[ \t]{1,8})?([A-Z][A-Z0-9_]{0,127})[ \t]{0,64}[=:][ \t]{0,64})([^\r\n]+)/gm;
+
+/**
+ * `name=value` pairs anywhere in a line, in any case: logfmt (`password=...`), prefixed log lines
+ * (`app[web.1]: SECRET_KEY=...`), CLI flags (`--token=...`) and query strings. The value is a quoted
+ * string or runs to whitespace or a separator. The lookbehind starts a name only at a word boundary,
+ * which keeps the scan linear.
+ */
+const INLINE_PAIR =
+  /(?<![\w.-])(-{0,2}([A-Za-z][\w.-]{0,63})[ \t]{0,8}=[ \t]{0,8})(?:"([^"\r\n]{1,4096})"|'([^'\r\n]{1,4096})'|([^\s"'&,;<>=][^\s"'&,;<>]{0,4095}))/g;
 
 /**
  * Query and form parameters whose name has a segment from heroku-fetch's `redactUrl` list that
@@ -77,10 +182,30 @@ export function redactText(text: string, maxChars: number = MAX_SCAN_CHARS): Red
     return REDACTED;
   };
 
-  // The env-line pattern goes first: it replaces a whole value, so a `DATABASE_URL=postgres://u:p@h`
+  // The name-based patterns go first: they replace a whole value, so a `DATABASE_URL=postgres://u:p@h`
   // line counts once rather than once per pattern that would have matched part of it.
-  scanned = scanned.replace(ENV_LINE, (line: string, prefix: string, name: string, value: string) =>
-    SENSITIVE_NAME.test(name) ? prefix + replace(value) : line
+  scanned = scanned.replace(
+    ENV_LINE,
+    (line: string, prefix: string, name: string, value: string, offset: number, whole: string) =>
+      isSensitiveName(name) && !startsWithPrivateKey(whole, offset + prefix.length) ? prefix + replace(value) : line
+  );
+  scanned = scanned.replace(
+    INLINE_PAIR,
+    (
+      pair: string,
+      prefix: string,
+      name: string,
+      doubleQuoted: string | undefined,
+      singleQuoted: string | undefined,
+      bare: string | undefined,
+      offset: number,
+      whole: string
+    ) => {
+      if (!isSensitiveName(name) || startsWithPrivateKey(whole, offset + prefix.length)) return pair;
+      if (doubleQuoted !== undefined) return `${prefix}"${replace(doubleQuoted)}"`;
+      if (singleQuoted !== undefined) return `${prefix}'${replace(singleQuoted)}'`;
+      return prefix + replace(bare!);
+    }
   );
   for (const pattern of CREDENTIAL_PATTERNS) {
     scanned = scanned.replace(pattern, replace);
@@ -127,25 +252,45 @@ export function mapStrings<T>(value: T, fn: (s: string) => string, depth = 0): T
 }
 
 /**
- * Redacts every string in a JSON-like value.
+ * Strings this short are always scanned in full, even past the budget, so a field such as
+ * `type: 'text'` is never cut down to a truncation marker.
+ */
+const ALWAYS_SCANNED_CHARS = 256;
+
+/** Scan state shared by the parts of one tool result. */
+export type RedactionBudget = {
+  /** Characters left to scan; strings past it are cut short. */
+  remaining: number;
+  /** Strings already scanned. A string seen again is neither scanned nor counted again. */
+  seen?: Map<string, RedactResult>;
+};
+
+/**
+ * Redacts every string in a JSON-like value. A string that appears more than once (the deploy tools
+ * repeat their output in `content`, `message` and `data`) is scanned and counted once.
  *
  * @param value - A tool result, or part of one
- * @param budget - Characters left to scan across the whole value; strings past it are dropped
- * @returns The redacted copy and how many values were redacted
+ * @param budget - Scan state to share across calls for the same result
+ * @returns The redacted copy and how many distinct values were redacted
  */
 export function redactValue<T>(
   value: T,
-  budget?: { remaining: number }
+  budget?: RedactionBudget
 ): {
   value: T;
   count: number;
 } {
   let count = 0;
   const shared = budget ?? { remaining: MAX_SCAN_CHARS };
+  shared.seen ??= new Map();
+  const { seen } = shared;
   const redacted = mapStrings(value, (s) => {
-    const scanLimit = Math.max(0, shared.remaining);
+    const known = seen.get(s);
+    if (known) return known.text;
+    const scanLimit = Math.max(ALWAYS_SCANNED_CHARS, shared.remaining);
     shared.remaining -= s.length;
     const result = redactText(s, scanLimit);
+    seen.set(s, result);
     count += result.count;
     return result.text;
   });
