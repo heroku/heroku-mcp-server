@@ -10,6 +10,9 @@ const COMMAND_BEGIN_RESULTS_MESSAGE = '<<<BEGIN RESULTS>>>';
 // How much of a timed-out command's output to return, from the end, where a prompt would be.
 const MAX_TIMEOUT_OUTPUT_LENGTH = 2000;
 const READY_MESSAGE = 'heroku >';
+// What a Heroku CLI too old for REPL mode (< 10.10.0) prints when started with `repl`. Older
+// launchers used `--repl`, so accept both. Matched after stripping color codes, on stdout or stderr.
+const UNSUPPORTED_REPL_WARNING = /Warning: (?:--)?repl is not a heroku command/;
 const VERSION = pjson.default.version;
 
 /**
@@ -192,7 +195,9 @@ export class HerokuREPL extends EventEmitter {
     }
 
     this.handleFatal(
-      'Startup error: No suitable Heroku CLI found. Install the Heroku CLI (version 10.10.0 or higher) in your PATH, or make npx available. Please install one of them.'
+      'Startup error: No suitable Heroku CLI found. The heroku command is missing or older than 10.10.0, and npx ' +
+        'is not available to fetch the latest version. Install or upgrade the Heroku CLI to version 10.10.0 or ' +
+        'higher and make sure it is in your PATH, or make npx available.'
     );
     return null;
   }
@@ -219,6 +224,7 @@ export class HerokuREPL extends EventEmitter {
       return;
     }
     const { cliCommand, cliArgs } = cliInfo;
+    const commandLine = [cliCommand, ...cliArgs].join(' ');
 
     if (this.process) {
       this.killChild(this.process);
@@ -241,21 +247,17 @@ export class HerokuREPL extends EventEmitter {
       });
     } catch (err) {
       // Settle the queued command(s) with the error and surface it; do not exit.
-      this.handleFatal(`Startup error: ${(err as Error).message}`);
+      this.handleFatal(`Startup error: Could not start \`${commandLine}\`: ${(err as Error).message}`);
       return;
     }
 
     this.process.once('error', (err: Error) => {
-      this.handleFatal(`Startup error: ${err.message}`);
+      this.handleFatal(`Startup error: Could not start \`${commandLine}\`: ${err.message}`);
     });
 
     this.process.stdout?.on('data', (data: Buffer) => {
       const output = data.toString();
-      // Detect old CLI warning and surface it as a fatal error
-      if (output.includes('Warning: --repl is not a heroku command.')) {
-        this.handleFatal(
-          'Startup error: Your Heroku CLI version does not support --repl mode. Please upgrade to the latest Heroku CLI.'
-        );
+      if (this.handleUnsupportedRepl(output)) {
         return;
       }
       if (output.includes(READY_MESSAGE)) {
@@ -275,7 +277,11 @@ export class HerokuREPL extends EventEmitter {
     // not always indicate an error has occurred
     // Not trimmed: trimming dropped the newline between stderr and the next stdout chunk.
     this.process.stderr?.on('data', (data: Buffer) => {
-      this.buffer += data.toString();
+      const output = data.toString();
+      if (this.handleUnsupportedRepl(output)) {
+        return;
+      }
+      this.buffer += output;
     });
 
     // If the process was aborted, don't restart it
@@ -304,6 +310,23 @@ export class HerokuREPL extends EventEmitter {
         this.restartTimeoutId.unref?.();
       }
     });
+  }
+
+  /**
+   * Detects the warning a Heroku CLI too old for REPL mode prints, and surfaces it as a fatal
+   * startup error. Without this the old CLI exits, and the close handler respawns it in a loop.
+   *
+   * @param output a chunk of the process's stdout or stderr
+   * @returns true if the chunk was the unsupported-REPL warning
+   */
+  private handleUnsupportedRepl(output: string): boolean {
+    if (!UNSUPPORTED_REPL_WARNING.test(stripVTControlCharacters(output))) {
+      return false;
+    }
+    this.handleFatal(
+      'Startup error: Your Heroku CLI does not support REPL mode. Upgrade the Heroku CLI to version 10.10.0 or higher.'
+    );
+    return true;
   }
 
   /**
@@ -443,9 +466,21 @@ export class HerokuREPL extends EventEmitter {
    * a transient respawn failure returns an error to the caller instead of
    * hanging the request (the server stays up and can retry on the next command).
    *
+   * It also drops the failed process and the cached CLI choice. Otherwise the next command
+   * would queue on a process that never becomes ready and wait out the command timeout, and
+   * a 'close' after the error would respawn it in a loop. The next command re-probes for a CLI
+   * and starts a fresh process, so it either recovers or gets a fresh startup error at once.
+   *
    * @param message the error text to surface and resolve pending commands with
    */
   private handleFatal(message: string): void {
+    this.isReady = false;
+    this.clearRestartTimeout();
+    this.resolvedCli = undefined;
+    if (this.process) {
+      this.killChild(this.process);
+      this.process = undefined;
+    }
     const error = HerokuREPL.asError(message);
     this.emit('fatalError', handleCliOutput(error));
     this.failPendingCommands(error);
@@ -572,7 +607,10 @@ export class HerokuREPL extends EventEmitter {
     // Settle any in-flight/queued commands so their awaiters don't hang when the
     // instance is disposed. (The signal-handler dispose path exits the process,
     // but a programmatic dispose should not strand pending callers.)
-    const shutDown = HerokuREPL.asError('The REPL process was shut down before the command completed.');
+    const shutDown = HerokuREPL.asError(
+      'The REPL process was shut down before the command completed, so its outcome is unknown. Check the ' +
+        'current state before retrying a command that changes something.'
+    );
     while (this.commandQueue.length > 0) {
       this.commandQueue.shift()?.resolver(shutDown);
     }

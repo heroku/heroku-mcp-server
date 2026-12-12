@@ -96,6 +96,8 @@ describe('HerokuREPL', () => {
 
       const result = await commandPromise;
       expect(result).to.include('Command output');
+      expect(result).not.to.include('<<<ERROR>>>');
+      expect(handleCliOutput(result).isError).to.not.equal(true);
     });
 
     it('stops the timeout once a command completes', async () => {
@@ -144,6 +146,7 @@ describe('HerokuREPL', () => {
 
       const result = await commandPromise;
       expect(result).to.include('The command printed no new output for 500ms');
+      expect(handleCliOutput(result).isError).to.be.true;
     });
 
     it('does not time out while the command keeps printing', async () => {
@@ -467,7 +470,7 @@ describe('HerokuREPL', () => {
       expect(fatalSpy.called).to.be.true;
       const mcpError = fatalSpy.firstCall.args[0];
       expect(mcpError.isError).to.be.true;
-      expect(mcpError.content[0].text).to.include('Startup error: spawn failed');
+      expect(mcpError.content[0].text).to.include('Startup error: Could not start `heroku repl`: spawn failed');
       badSpawn.restore();
     });
 
@@ -479,7 +482,7 @@ describe('HerokuREPL', () => {
       expect(fatalSpy.called).to.be.true;
       const mcpError = fatalSpy.firstCall.args[0];
       expect(mcpError.isError).to.be.true;
-      expect(mcpError.content[0].text).to.include('Startup error: process error');
+      expect(mcpError.content[0].text).to.include('Startup error: Could not start `heroku repl`: process error');
     });
 
     it('should emit fatalError if CLI outputs old version warning', () => {
@@ -489,7 +492,72 @@ describe('HerokuREPL', () => {
       expect(fatalSpy.called).to.be.true;
       const mcpError = fatalSpy.firstCall.args[0];
       expect(mcpError.isError).to.be.true;
-      expect(mcpError.content[0].text).to.include('Your Heroku CLI version does not support --repl mode');
+      expect(mcpError.content[0].text).to.include('Your Heroku CLI does not support REPL mode');
+      expect(mcpError.content[0].text).to.include('10.10.0 or higher');
+    });
+
+    it('detects the old-CLI warning for `repl` on stderr, with color codes', () => {
+      const fatalSpy = sinon.spy();
+      repl.on('fatalError', fatalSpy);
+      mockProcess.stderr.emit('data', ' \u203A   Warning: \u001B[33mrepl\u001B[39m is not a heroku command.\n');
+      expect(fatalSpy.calledOnce).to.be.true;
+      expect(fatalSpy.firstCall.args[0].content[0].text).to.include('Your Heroku CLI does not support REPL mode');
+    });
+
+    it('settles a pending command with the old-CLI error and stops the old CLI', async () => {
+      const pending = repl.executeCommand('apps');
+      await settle();
+      mockProcess.stderr.emit('data', 'Warning: repl is not a heroku command.\n');
+
+      const result = await pending;
+      expect(result).to.include('Your Heroku CLI does not support REPL mode');
+      expect(handleCliOutput(result).isError).to.be.true;
+      expect(mockProcess.kill.called).to.be.true;
+      expect(repl['process']).to.be.undefined;
+    });
+
+    it('wraps text in the error markers', () => {
+      expect(HerokuREPL['asError']('boom')).to.equal('<<<ERROR>>>\nboom\n<<<END ERROR>>>');
+      expect(handleCliOutput(HerokuREPL['asError']('boom')).isError).to.be.true;
+    });
+
+    it('starts a fresh process for the next command after a fatal error', async () => {
+      const first = repl.executeCommand('apps');
+      await settle();
+      mockProcess.emit('error', new Error('spawn heroku ENOENT'));
+      expect(await first).to.include('Startup error: Could not start `heroku repl`: spawn heroku ENOENT');
+      expect(repl['process']).to.be.undefined;
+
+      // The failed process's 'close' must not respawn it: its listeners are gone.
+      const spawnsAfterFatal = spawnStub.callCount;
+      mockProcess.emit('close', -2);
+      expect(spawnStub.callCount).to.equal(spawnsAfterFatal);
+
+      // The next command re-probes and spawns a new process instead of queuing on the dead one
+      // and waiting out the command timeout.
+      const probesBefore = spawnSyncStub.callCount;
+      const second = repl.executeCommand('apps');
+      expect(spawnStub.callCount).to.equal(spawnsAfterFatal + 1);
+      expect(spawnSyncStub.callCount).to.be.greaterThan(probesBefore);
+
+      // If the new process fails too, the second command gets the startup error right away.
+      mockProcess.emit('error', new Error('spawn heroku ENOENT'));
+      const result = await second;
+      expect(result).to.include('Startup error');
+      expect(handleCliOutput(result).isError).to.be.true;
+    });
+
+    it('recovers on the next command when the fresh process starts', async () => {
+      const first = repl.executeCommand('apps');
+      await settle();
+      mockProcess.emit('error', new Error('transient'));
+      await first;
+
+      const second = repl.executeCommand('apps');
+      mockProcess.stdout.emit('data', 'heroku >');
+      await settle();
+      mockProcess.stdout.emit('data', 'apps output\n<<<END RESULTS>>>');
+      expect(await second).to.include('apps output');
     });
   });
 
@@ -549,6 +617,7 @@ describe('HerokuREPL', () => {
 
       const result = await r.executeCommand('apps');
       expect(result).to.include('No suitable Heroku CLI found');
+      expect(result).to.include('missing or older than 10.10.0');
       expect(handleCliOutput(result).isError).to.be.true;
       expect(fatalSpy.called).to.be.true;
 
@@ -570,7 +639,7 @@ describe('HerokuREPL', () => {
       })();
 
       const result = await r.executeCommand('apps');
-      expect(result).to.include('spawn boom');
+      expect(result).to.include('Startup error: Could not start `heroku repl`: spawn boom');
       expect(handleCliOutput(result).isError).to.be.true;
       expect(fatalSpy.called).to.be.true;
 
@@ -676,7 +745,7 @@ describe('HerokuREPL', () => {
       r[Symbol.dispose]();
 
       const result = await pending;
-      expect(result).to.include('shut down before the command completed');
+      expect(result).to.include('shut down before the command completed, so its outcome is unknown');
       expect(handleCliOutput(result).isError).to.be.true;
     });
   });
