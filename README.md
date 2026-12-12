@@ -369,6 +369,67 @@ heroku plugins:install @heroku/plugin-ai
 - `provision_ai_model` - Provision an AI model add-on on an app. Billed by usage.
 - `make_ai_inference` - Send an inference request to a provisioned AI model.
 
+## Credential redaction
+
+Tool output goes to the AI model and into your conversation transcript. By default, the server scrubs values that look
+like credentials from every tool result before it leaves the server, and replaces each one with `[REDACTED]`. When
+something is redacted, the result ends with a separate line such as
+`[2 values that look like credentials were redacted.]`. On the tools that can reveal (below), the line adds
+`Don't request a reveal unless the user asks for one.`
+
+It covers Heroku API tokens; values under secret-looking names (`DATABASE_URL`, `*_TOKEN`, `*_SECRET`, `apiKey`,
+`password`, ...), both in `NAME=value` and `NAME: value` lines such as `heroku config` and `env` print, and in
+`name=value` pairs anywhere in a line, such as logfmt, prefixed log lines and `--token=...` flags; credentials in
+connection URLs, `Authorization` and `Cookie` headers, JWTs, private key blocks, common third-party token prefixes
+(GitHub, npm, AWS, Slack, Stripe, Anthropic) and sensitive URL query parameters. Names are matched by word, so
+`MAX_TOKENS`, `PASSENGERS` and `KEY_COUNT` are left alone, and close calls are redacted (`DEFAULT_URL` is). It also
+applies to errors, and to the `message` and `data` fields of the deploy tools. Email addresses and other personal data
+are not touched, so `pg_query` results with emails come back as they are.
+
+Redaction is best-effort. It is not a security boundary against a determined model or a prompt injection. Known limits:
+
+- Legacy UUID-style tokens and unprefixed tokens inside database rows can look like any other value, so they can pass.
+  The same goes for values with no name in front of them: a table column named `secret`, a JSON key such as
+  `"password": "..."`, or a connection URL cut short.
+- `deploy_one_off_dyno` runs code you or the model supply, and `pg_psql` and `pg_query` run arbitrary SQL. Either can
+  print a value in a form no pattern recognizes (encoded, split or reversed), so redaction cannot hold against them.
+- Only the first 10 MB of each result is scanned. The rest is dropped, not returned, and the result says how many
+  characters were left out.
+- `make_ai_inference` with `output` writes the response to a file through the Heroku CLI. That file is **not** redacted,
+  and the result says so.
+- A model that can run other commands can encode, split or transform a value to get around pattern matching.
+
+### Revealing a value
+
+The tools `get_app_logs`, `pg_psql`, `pg_query`, `deploy_one_off_dyno`, `deploy_to_heroku`, `make_ai_inference`,
+`get_addon_info` and `list_addons` accept an optional `revealCredentials` boolean. Setting it does not reveal anything
+by itself. The server asks you, through an MCP form prompt, and only an explicit accept reveals the values:
+
+- The prompt names the tool, the target app, and the SQL or command, and says how many values the output holds. It never
+  shows the values.
+- **Show once** reveals the output of that one call. The command is not run again; the result already in hand is
+  returned.
+- **Allow for 20 minutes** appears only for `pg_psql` and `pg_query`, when the owning app can be resolved. It skips the
+  prompt for that tool and that app (for `other-app::DATABASE`, `other-app`) for 20 minutes, after which you are asked
+  again. Grants are kept in memory only and end when the server process exits. Within the 20 minutes they apply to every
+  chat the server process serves.
+- Declining, dismissing, a prompt that errors or times out, and a client that cannot show forms all leave the output
+  redacted. Error results (`isError`) are never revealed. The deploy tools report a failed deploy as `success: false`
+  without `isError`, so its output can be revealed with consent like any other result.
+- Each reveal logs one line to stderr with the tool, the app, how it was approved and the SQL or command (itself
+  redacted, on one line), never the revealed values.
+
+Whether a client shows the prompt, and how, is up to the client. Support for MCP form elicitation has not been confirmed
+here for any particular client, so check yours before relying on it. A client that auto-accepts prompts, or a headless
+run with no one watching, lets a reveal through without a person deciding.
+
+### Environment variables
+
+| Variable                                  | Effect                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HEROKU_MCP_ALLOW_CREDENTIAL_REVEAL=true` | `revealCredentials: true` reveals without asking. Only the exact value `true` counts. The server logs a line at startup, says so in its instructions to the model, adds a note to each revealed result, and logs one line per reveal (never the values). This gives **no protection** against a prompt injection that sets `revealCredentials`, since nobody is asked. |
+| `HEROKU_MCP_REDACTION=off`                | Turns redaction off entirely, as a rollback for a false positive. There is no per-tool or per-pattern setting. Output is not redacted and the server logs that at startup. Heroku CLI errors the server logs to stderr stay redacted.                                                                                                                                  |
+
 ## Debugging
 
 You can use the [MCP inspector](https://modelcontextprotocol.io/docs/tools/inspector) or the
