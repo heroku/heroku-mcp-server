@@ -7,13 +7,15 @@ import { CommandBuilder } from '../utils/command-builder.js';
 import { TOOL_COMMAND_MAP } from '../utils/tool-commands.js';
 import { HerokuREPL } from '../repl/heroku-cli-repl.js';
 import { McpToolResponse } from '../utils/mcp-tool-response.js';
+import { revealCredentialsField } from '../utils/reveal-credentials.js';
 
 /**
  * Schema for listing Heroku add-ons with filters
  */
 export const listAddonsOptionsSchema = z.object({
   all: z.boolean().optional().describe('List add-ons for all accessible apps (no attachments). Overrides app'),
-  app: z.string().optional().describe('App whose add-ons and attachments to list. Uses Git remote default if omitted')
+  app: z.string().optional().describe('App whose add-ons and attachments to list. Uses Git remote default if omitted'),
+  revealCredentials: revealCredentialsField
 });
 
 /**
@@ -58,7 +60,8 @@ export const getAddonInfoOptionsSchema = z.object({
   app: z
     .string()
     .optional()
-    .describe('App context for lookup. Required for attachment names (e.g. DATABASE). Uses Git remote default')
+    .describe('App context for lookup. Required for attachment names (e.g. DATABASE). Uses Git remote default'),
+  revealCredentials: revealCredentialsField
 });
 
 /**

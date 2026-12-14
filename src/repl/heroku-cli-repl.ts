@@ -3,12 +3,15 @@ import { EventEmitter } from 'node:events';
 import { stripVTControlCharacters } from 'node:util';
 import * as pjson from '../../package.json' with { type: 'json' };
 import { handleCliOutput } from '../utils/handle-cli-output.js';
+import { redactText } from '../utils/redact.js';
 
 type CommandQueueItem = { command: string; promise: Promise<string>; resolver: (value: string) => void };
 const COMMAND_END_RESULTS_MESSAGE = '<<<END RESULTS>>>';
 const COMMAND_BEGIN_RESULTS_MESSAGE = '<<<BEGIN RESULTS>>>';
 // How much of a timed-out command's output to return, from the end, where a prompt would be.
 const MAX_TIMEOUT_OUTPUT_LENGTH = 2000;
+/** How many times MAX_TIMEOUT_OUTPUT_LENGTH is redacted before the tail is cut, to keep whole private keys. */
+const TIMEOUT_REDACTION_WINDOW = 4;
 const READY_MESSAGE = 'heroku >';
 // What a Heroku CLI too old for REPL mode (< 10.10.0) prints when started with `repl`. Older
 // launchers used `--repl`, so accept both. Matched after stripping color codes, on stdout or stderr.
@@ -424,6 +427,30 @@ export class HerokuREPL extends EventEmitter {
    * @param output what the command printed before it timed out
    * @returns the error text to resolve the command with
    */
+  /**
+   * The end of the output, redacted before it is cut. Cutting first can leave the tail of a
+   * credential (`…admin:Sup3rS`) or a private key body without its BEGIN line, which no pattern
+   * matches. So a wider window is redacted and then cut. The window starts at a line boundary
+   * (`\n`, or `\r` as spinners print), or with no line boundary (minified JSON, a long logfmt line)
+   * after the first whitespace, so it never starts inside a credential. Redaction can shrink the
+   * window below the final length, and then its start is returned.
+   *
+   * @param printed what the command printed
+   * @returns at most MAX_TIMEOUT_OUTPUT_LENGTH characters of it, plus an ellipsis when cut
+   */
+  private static outputTail(printed: string): string {
+    if (printed.length <= MAX_TIMEOUT_OUTPUT_LENGTH) return printed;
+    let window = printed.slice(-MAX_TIMEOUT_OUTPUT_LENGTH * TIMEOUT_REDACTION_WINDOW);
+    if (window.length < printed.length) {
+      let boundary = window.search(/[\r\n]/);
+      if (boundary === -1) boundary = window.search(/\s/);
+      if (boundary !== -1) window = window.slice(boundary + 1);
+    }
+    const redacted = redactText(window).text;
+    if (redacted.length > MAX_TIMEOUT_OUTPUT_LENGTH) return `…${redacted.slice(-MAX_TIMEOUT_OUTPUT_LENGTH)}`;
+    return window.length < printed.length ? `…${redacted}` : redacted;
+  }
+
   private static timeoutMessage(timeout: number, output: string): string {
     let details =
       `The command printed no new output for ${timeout}ms, so the MCP server stopped waiting and restarted the Heroku CLI. ` +
@@ -433,9 +460,7 @@ export class HerokuREPL extends EventEmitter {
       'command that changes something.';
     const printed = stripVTControlCharacters(output.replace(COMMAND_BEGIN_RESULTS_MESSAGE, '')).trim();
     if (printed) {
-      const tail =
-        printed.length > MAX_TIMEOUT_OUTPUT_LENGTH ? `…${printed.slice(-MAX_TIMEOUT_OUTPUT_LENGTH)}` : printed;
-      details += `\nOutput before the timeout:\n${tail}`;
+      details += `\nOutput before the timeout:\n${HerokuREPL.outputTail(printed)}`;
     }
     return HerokuREPL.asError(details);
   }

@@ -8,8 +8,13 @@ import * as devCenterResource from './resources/dev-center-resource.js';
 
 import { HerokuREPL } from './repl/heroku-cli-repl.js';
 import { isPluginInstalled } from './utils/plugin-detector.js';
+import { redactValue } from './utils/redact.js';
+import { redactionOptionsFromEnv, serverInstructions, startupNotices } from './utils/scrubbed-tool.js';
 
 const VERSION = pjson.default.version;
+
+const redaction = redactionOptionsFromEnv();
+for (const line of startupNotices(redaction)) process.stderr.write(`${line}\n`);
 
 const server = new McpServer(
   { name: 'Heroku MCP Server', version: VERSION },
@@ -18,7 +23,8 @@ const server = new McpServer(
       tools: {
         listChanged: true
       }
-    }
+    },
+    instructions: serverInstructions(redaction)
   }
 );
 const requestTimeout = isNaN(Number(process.env.MCP_SERVER_REQUEST_TIMEOUT))
@@ -38,7 +44,10 @@ const herokuRepl = new HerokuREPL(requestTimeout, idleTimeout);
 // text, so the client gets a tool error and the server stays up to retry on the
 // next call. Exiting here would crash the whole server on a single bad respawn.
 herokuRepl.on('fatalError', (mcpError) => {
-  process.stderr.write(JSON.stringify(mcpError) + '\n');
+  // The error text can echo CLI output, so it is redacted even when tool-output redaction is off.
+  // Each string is redacted before it is serialized: JSON escapes (`\n`, `\"`) would hide a
+  // `NAME=value` line or a private key from the patterns.
+  process.stderr.write(JSON.stringify(redactValue(mcpError).value) + '\n');
 });
 
 // Clean up the Heroku CLI REPL process on shutdown so it is not left running as
@@ -58,7 +67,7 @@ process.stderr.write(
     ? '[Plugin Check] @heroku/plugin-ai: INSTALLED - Registering AI tools\n'
     : '[Plugin Check] @heroku/plugin-ai: NOT INSTALLED - Skipping AI tools\n'
 );
-registerTools(server, herokuRepl, { includeAiTools: hasAiPlugin });
+registerTools(server, herokuRepl, { includeAiTools: hasAiPlugin, redaction });
 
 // Register the Dev Center resource
 devCenterResource.registerDevCenterResource(server);
