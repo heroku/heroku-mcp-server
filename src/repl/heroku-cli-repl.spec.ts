@@ -198,6 +198,32 @@ describe('HerokuREPL', () => {
       expect(result).to.not.include('line one');
     });
 
+    // With no line break, the redaction window starts wherever the slice lands. When redaction then
+    // shrinks the window below 2000 characters, its first characters reach the result.
+    for (const [label, separator] of [
+      ['a line with no line break', ' '],
+      ['output rewritten with \\r, as spinners print', '\r']
+    ]) {
+      it(`does not return a credential cut at the start of the redaction window, on ${label}`, async () => {
+        const commandPromise = repl.executeCommand('logs --app=myapp');
+        await settle();
+
+        // The last 8000 characters start inside the password, and the long values after it redact down
+        // to a few characters.
+        const tail = ['Secret', `Passw0rd@db.example.com/d1${separator}API_TOKEN=`, 'a'.repeat(4000), ' SECRET='].join(
+          ''
+        );
+        const printed = `${'z'.repeat(100)} postgres://admin:Sup3r${tail}${'b'.repeat(8000 - tail.length)}`;
+        mockProcess.stdout.emit('data', '<<<BEGIN RESULTS>>>\n');
+        mockProcess.stdout.emit('data', printed);
+        await clock.tickAsync(500);
+
+        const result = await commandPromise;
+        expect(result).to.not.include('Passw0rd');
+        expect(result).to.include('Output before the timeout:\n…API_TOKEN=[REDACTED]\n');
+      });
+    }
+
     it('says the outcome of a timed-out command is unknown', async () => {
       const commandPromise = repl.executeCommand('pg:upgrade:run --app=myapp');
       await settle();

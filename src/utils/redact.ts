@@ -81,18 +81,22 @@ const QUALIFIER_SEGMENTS = new Set([
 
 /**
  * Whether a variable or parameter name looks like it holds a credential. Names are split into
- * segments (`_`, `.`, `-` and camelCase boundaries), so `MAX_TOKENS`, `PASSENGERS` and `KEYSPACE`
- * survive while `apiKey`, `x-api-key` and `client_secret` are redacted. Over-redacting is cheap here
- * because a user can reveal the value, so ties go to redacting (`DEFAULT_URL` is redacted).
+ * segments (`_`, `.`, `-` and camelCase boundaries, including the end of an acronym as in `AWSKey`),
+ * so `MAX_TOKENS`, `PASSENGERS` and `KEYSPACE` survive while `apiKey`, `x-api-key` and
+ * `client_secret` are redacted. Trailing digits are dropped from each segment, so `TOKEN2` and
+ * `DATABASE_URL_2` count as `TOKEN` and `DATABASE_URL`. Over-redacting is cheap here because a user
+ * can reveal the value, so ties go to redacting (`DEFAULT_URL` is redacted).
  *
  * @param name - A name such as `DATABASE_URL` or `accessToken`
  * @returns Whether a value under this name should be redacted
  */
 export function isSensitiveName(name: string): boolean {
   const segments = name
+    .replaceAll(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
     .replaceAll(/([a-z\d])([A-Z])/g, '$1_$2')
     .toUpperCase()
     .split(/[_.-]+/)
+    .map((segment) => segment.replace(/\d+$/, ''))
     .filter(Boolean);
   const last = segments.length - 1;
   return segments.some((segment, index) => {
@@ -129,13 +133,86 @@ const startsWithPrivateKey = (text: string, at: number): boolean => {
 const ENV_LINE = /^([ \t]{0,32}(?:export[ \t]{1,8})?([A-Z][A-Z0-9_]{0,127})[ \t]{0,64}[=:][ \t]{0,64})([^\r\n]+)/gm;
 
 /**
- * `name=value` pairs anywhere in a line, in any case: logfmt (`password=...`), prefixed log lines
- * (`app[web.1]: SECRET_KEY=...`), CLI flags (`--token=...`) and query strings. The value is a quoted
- * string or runs to whitespace or a separator. The lookbehind starts a name only at a word boundary,
- * which keeps the scan linear.
+ * `name: value` lines in any case, at the start of a line or after a log prefix that ends in `]:`:
+ * YAML and prose (`password: ...`, `apiKey: ...`) and prefixed log lines
+ * (`app[web.1]: DB_PASSWORD: ...`). `ENV_LINE` covers the upper-case and `=` forms at the start of a
+ * line, and `INLINE_PAIR` covers `=` anywhere. The prefix is bounded, so the scan stays linear.
  */
-const INLINE_PAIR =
-  /(?<![\w.-])(-{0,2}([A-Za-z][\w.-]{0,63})[ \t]{0,8}=[ \t]{0,8})(?:"([^"\r\n]{1,4096})"|'([^'\r\n]{1,4096})'|([^\s"'&,;<>=][^\s"'&,;<>]{0,4095}))/g;
+const COLON_LINE =
+  /^([ \t]{0,32}(?:[^\r\n]{0,256}?\]:[ \t]{1,8})?([A-Za-z][\w.-]{0,63})[ \t]{0,8}:[ \t]{0,64})([^\r\n]+)/gm;
+
+/**
+ * The `name=` of a `name=value` pair anywhere in a line, in any case: logfmt (`password=...`),
+ * prefixed log lines (`app[web.1]: SECRET_KEY=...`), CLI flags (`--token=...`) and query strings.
+ * The lookbehind starts a name only at a word boundary, which keeps the scan linear. The value is
+ * found by {@link inlineValue}, and only for names that look sensitive.
+ */
+const INLINE_PAIR = /(?<![\w.-])-{0,2}([A-Za-z][\w.-]{0,63})[ \t]{0,8}=[ \t]{0,8}/g;
+
+/**
+ * Value forms, matched at the value's start. A quoted value runs to its closing quote or, when there
+ * is none (a truncated log line), to the end of the line. An unquoted value runs to whitespace or a
+ * quote, so `Xy7;Qz9&mK` is taken whole; in a query string it also stops at `&`, which separates
+ * parameters there. None has a length cap: each consumes what it scans, so the scan stays linear.
+ */
+const DOUBLE_QUOTED_VALUE = /"([^"\r\n]*)"?/y;
+const SINGLE_QUOTED_VALUE = /'([^'\r\n]*)'?/y;
+const BARE_VALUE = /([^\s"']+)/y;
+const QUERY_VALUE = /([^\s"'&]+)/y;
+
+/**
+ * Finds the value of a `name=value` pair.
+ *
+ * @param text - The text being scanned
+ * @param start - Where the value starts, right after `name=`
+ * @param inQuery - Whether the pair follows `?` or `&`
+ * @returns Where the value starts and ends, and where the pair ends (past a closing quote), or
+ *          undefined when the value is empty
+ */
+function inlineValue(
+  text: string,
+  start: number,
+  inQuery: boolean
+): { end: number; valueEnd: number; valueStart: number } | undefined {
+  const quoted = text[start] === '"' || text[start] === "'";
+  let pattern = inQuery ? QUERY_VALUE : BARE_VALUE;
+  if (quoted) pattern = text[start] === '"' ? DOUBLE_QUOTED_VALUE : SINGLE_QUOTED_VALUE;
+  pattern.lastIndex = start;
+  const match = pattern.exec(text);
+  if (!match?.[1]) return undefined;
+  const valueStart = quoted ? start + 1 : start;
+  return { end: pattern.lastIndex, valueEnd: valueStart + match[1].length, valueStart };
+}
+
+/**
+ * Replaces the values of the `name=value` pairs in `text` whose name looks sensitive. Pairs with
+ * other names are left as they are, and the scan resumes right after their `=`, so a sensitive pair
+ * that follows in the same run (`?state=1&client_secret=...`) is still found.
+ *
+ * @param text - The text to scan
+ * @param replace - Maps a value to its replacement
+ * @returns The text with sensitive values replaced
+ */
+function replaceInlinePairs(text: string, replace: (value: string) => string): string {
+  let out = '';
+  let copied = 0;
+  INLINE_PAIR.lastIndex = 0;
+  for (let match = INLINE_PAIR.exec(text); match !== null; match = INLINE_PAIR.exec(text)) {
+    const start = INLINE_PAIR.lastIndex;
+    if (!isSensitiveName(match[1]) || startsWithPrivateKey(text, start)) continue;
+    const previous = text[match.index - 1];
+    const value = inlineValue(text, start, previous === '?' || previous === '&');
+    if (!value) continue;
+    out +=
+      text.slice(copied, value.valueStart) +
+      replace(text.slice(value.valueStart, value.valueEnd)) +
+      text.slice(value.valueEnd, value.end);
+    copied = value.end;
+    INLINE_PAIR.lastIndex = value.end;
+  }
+
+  return copied === 0 ? text : out + text.slice(copied);
+}
 
 /**
  * Query and form parameters whose name has a segment from heroku-fetch's `redactUrl` list that
@@ -190,23 +267,11 @@ export function redactText(text: string, maxChars: number = MAX_SCAN_CHARS): Red
       isSensitiveName(name) && !startsWithPrivateKey(whole, offset + prefix.length) ? prefix + replace(value) : line
   );
   scanned = scanned.replace(
-    INLINE_PAIR,
-    (
-      pair: string,
-      prefix: string,
-      name: string,
-      doubleQuoted: string | undefined,
-      singleQuoted: string | undefined,
-      bare: string | undefined,
-      offset: number,
-      whole: string
-    ) => {
-      if (!isSensitiveName(name) || startsWithPrivateKey(whole, offset + prefix.length)) return pair;
-      if (doubleQuoted !== undefined) return `${prefix}"${replace(doubleQuoted)}"`;
-      if (singleQuoted !== undefined) return `${prefix}'${replace(singleQuoted)}'`;
-      return prefix + replace(bare!);
-    }
+    COLON_LINE,
+    (line: string, prefix: string, name: string, value: string, offset: number, whole: string) =>
+      isSensitiveName(name) && !startsWithPrivateKey(whole, offset + prefix.length) ? prefix + replace(value) : line
   );
+  scanned = replaceInlinePairs(scanned, replace);
   for (const pattern of CREDENTIAL_PATTERNS) {
     scanned = scanned.replace(pattern, replace);
   }

@@ -378,11 +378,12 @@ something is redacted, the result ends with a separate line such as
 `Don't request a reveal unless the user asks for one.`
 
 It covers Heroku API tokens; values under secret-looking names (`DATABASE_URL`, `*_TOKEN`, `*_SECRET`, `apiKey`,
-`password`, ...), both in `NAME=value` and `NAME: value` lines such as `heroku config` and `env` print, and in
-`name=value` pairs anywhere in a line, such as logfmt, prefixed log lines and `--token=...` flags; credentials in
-connection URLs, `Authorization` and `Cookie` headers, JWTs, private key blocks, common third-party token prefixes
-(GitHub, npm, AWS, Slack, Stripe, Anthropic) and sensitive URL query parameters. Names are matched by word, so
-`MAX_TOKENS`, `PASSENGERS` and `KEY_COUNT` are left alone, and close calls are redacted (`DEFAULT_URL` is). It also
+`password`, ...), in `NAME=value` and `name: value` lines such as `heroku config`, `env` and YAML print (including after
+a log prefix such as `app[web.1]:`), and in `name=value` pairs anywhere in a line, such as logfmt, prefixed log lines
+and `--token=...` flags; credentials in connection URLs, `Authorization` and `Cookie` headers, JWTs, private key blocks,
+common third-party token prefixes (GitHub, npm, AWS, Slack, Stripe, Anthropic) and sensitive URL query parameters. Names
+are matched by word, with trailing digits dropped and acronyms split (`TOKEN2`, `AWSKey`), so `MAX_TOKENS`, `PASSENGERS`
+and `KEY_COUNT` are left alone, and close calls are redacted (`DEFAULT_URL` is, and so is a `url:` line). It also
 applies to errors, and to the `message` and `data` fields of the deploy tools. Email addresses and other personal data
 are not touched, so `pg_query` results with emails come back as they are.
 

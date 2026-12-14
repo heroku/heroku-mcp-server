@@ -286,6 +286,9 @@ describe('DeployToHeroku', () => {
       expect(result).to.not.be.null;
       expect(result).to.have.property('output', 'Hello, World!');
       expect(result).to.have.property('exitCode', 0);
+      // The attach URL holds a secret path, and the result goes to the model.
+      expect(result).to.have.nested.property('dyno.id', 'dyno-id');
+      expect(result).to.not.have.nested.property('dyno.attach_url');
       expect(dynoServiceStub.create.calledOnce).to.be.true;
       expect(rendezvousStub.calledOnce).to.be.true;
     });

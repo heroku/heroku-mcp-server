@@ -255,6 +255,64 @@ describe('redactText', () => {
         `at=info password=${REDACTED} status=200`
       );
     });
+
+    it('redacts an unquoted value up to whitespace, even when it contains separators', () => {
+      expect(redactText('app[web.1]: starting with --db-password=Xy7;Qz9&mK,a<b>c now')).to.deep.equal({
+        text: `app[web.1]: starting with --db-password=${REDACTED} now`,
+        count: 1
+      });
+    });
+
+    it('stops at & in a query string, where it separates parameters', () => {
+      expect(redactText('GET /cb?state=1&client_secret=abc123def456&x=1').text).to.equal(
+        `GET /cb?state=1&client_secret=${REDACTED}&x=1`
+      );
+    });
+
+    it('redacts a quoted value with no closing quote to the end of the line', () => {
+      expect(redactText('app[web.1]: token="abc123 truncated\nnext=1')).to.deep.equal({
+        text: `app[web.1]: token="${REDACTED}\nnext=1`,
+        count: 1
+      });
+      expect(redactText("app[web.1]: token='abc123 truncated").text).to.equal(`app[web.1]: token='${REDACTED}`);
+    });
+
+    it('redacts a quoted value of any length', () => {
+      const long = 'a'.repeat(5000);
+      expect(redactText(`app[web.1]: TOKEN="${long}" ok`)).to.deep.equal({
+        text: `app[web.1]: TOKEN="${REDACTED}" ok`,
+        count: 1
+      });
+    });
+
+    it('leaves an empty value alone', () => {
+      expect(redactText('app[web.1]: password="" ok')).to.deep.equal({ text: 'app[web.1]: password="" ok', count: 0 });
+    });
+  });
+
+  describe('name: value lines in any case', () => {
+    for (const [label, text, expected] of [
+      ['a lower-case name', 'password: hunter2', `password: ${REDACTED}`],
+      ['a camelCase name', 'apiKey: abc123', `apiKey: ${REDACTED}`],
+      ['a capitalized name', 'Password: hunter2', `Password: ${REDACTED}`],
+      ['an indented YAML key', '  client_secret: abc123', `  client_secret: ${REDACTED}`],
+      ['a name after a log prefix', 'app[web.1]: DB_PASSWORD: x', `app[web.1]: DB_PASSWORD: ${REDACTED}`],
+      [
+        'a name after a timestamped log prefix',
+        '2026-12-11T10:00:00+00:00 app[web.1]: password: Sup3rSecret',
+        `2026-12-11T10:00:00+00:00 app[web.1]: password: ${REDACTED}`
+      ]
+    ]) {
+      it(`redacts ${label}`, () => {
+        expect(redactText(text)).to.deep.equal({ text: expected, count: 1 });
+      });
+    }
+
+    for (const text of ['Error: connection refused', 'app[web.1]: Status: ok', 'heroku[router]: at=info path="/"']) {
+      it(`leaves ${JSON.stringify(text)} alone`, () => {
+        expect(redactText(text)).to.deep.equal({ text, count: 0 });
+      });
+    }
   });
 
   describe('sensitive names', () => {
@@ -298,6 +356,12 @@ describe('redactText', () => {
       'SSH_PRIVATE_KEY',
       'GPG_PASSPHRASE',
       'GOOGLE_CREDENTIALS',
+      'TOKEN2',
+      'SECRET1',
+      'ADMIN_PASSWORD2',
+      'DATABASE_URL_2',
+      'AWSKey',
+      'APIKey',
       'apiKey',
       'accessToken',
       'client_secret',

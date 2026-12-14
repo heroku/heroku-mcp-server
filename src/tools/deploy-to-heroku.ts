@@ -418,8 +418,11 @@ export class DeployToHeroku extends AbortController {
         setTimeout(() => void timeoutFunc(), timeToLive * 1000);
       }
 
+      // The attach URL holds a secret path for the dyno's session, and this result goes to the model.
+      // eslint-disable-next-line camelcase, @typescript-eslint/no-unused-vars
+      const { attach_url, ...dynoWithoutAttachUrl } = dyno;
       return {
-        dyno,
+        dyno: dynoWithoutAttachUrl,
         output,
         exitCode,
         name,
