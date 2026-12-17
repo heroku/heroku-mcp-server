@@ -194,6 +194,17 @@ describe('redactText', () => {
       expect(redactText('DATABASE_URL=postgres://u:p4ssw0rd@h.example.com/db').count).to.equal(1);
     });
 
+    it('counts a value under a sensitive name once, however many patterns match it', () => {
+      for (const text of [
+        'X_URL=https://abc@h.example.com/1',
+        'SENTRY_DSN: https://abc123@o1.ingest.example.com/2',
+        'PASSWORD=abc tail',
+        `HEROKU_API_KEY=${HEROKU} is set`
+      ]) {
+        expect(redactText(text).count, text).to.equal(1);
+      }
+    });
+
     it('does not count text that already is the marker', () => {
       const already = `Authorization: Bearer ${REDACTED}\nSet-Cookie: sid=${REDACTED}\nAPI_TOKEN=${REDACTED}`;
       expect(redactText(already)).to.deep.equal({ text: already, count: 0 });
@@ -269,6 +280,24 @@ describe('redactText', () => {
       expect(count).to.equal(3);
     });
 
+    it('redacts config var URLs in JSON and keeps the app URLs of heroku apps:info --json', () => {
+      const info = JSON.stringify({
+        app: { web_url: 'https://myapp.herokuapp.com/', git_url: 'https://git.heroku.com/myapp.git' },
+        links: [{ url: 'https://example.com/x', callbackUrl: 'https://example.com/cb' }],
+        config: {
+          HEROKU_POSTGRESQL_RED_URL: 'postgres://h.example.com/db',
+          SLACK_WEBHOOK_URL: 'https://example.com/T1/B2/c3'
+        }
+      });
+      const { text, count } = redactText(info);
+      expect(JSON.parse(text)).to.deep.equal({
+        app: { web_url: 'https://myapp.herokuapp.com/', git_url: 'https://git.heroku.com/myapp.git' },
+        links: [{ url: 'https://example.com/x', callbackUrl: 'https://example.com/cb' }],
+        config: { HEROKU_POSTGRESQL_RED_URL: REDACTED, SLACK_WEBHOOK_URL: REDACTED }
+      });
+      expect(count).to.equal(2);
+    });
+
     it('redacts JSON on one line and keeps the other values', () => {
       expect(redactText('{"password":"hunter2","max_tokens":5}')).to.deep.equal({
         text: `{"password":"${REDACTED}","max_tokens":5}`,
@@ -339,6 +368,15 @@ describe('redactText', () => {
     });
   });
 
+  describe('shell-quoted values', () => {
+    it('redacts a value with an escaped quote whole', () => {
+      expect(redactText("SECRET='a'\\''b c d'")).to.deep.equal({ text: `SECRET=${REDACTED}`, count: 1 });
+      expect(redactText("export API_TOKEN='it'\\''s a secret' && run").text).to.equal(
+        `export API_TOKEN=${REDACTED} && run`
+      );
+    });
+  });
+
   describe('name: value lines in any case', () => {
     for (const [label, text, expected] of [
       ['a lower-case name', 'password: hunter2', `password: ${REDACTED}`],
@@ -383,6 +421,13 @@ describe('redactText', () => {
       'SALT_ROUNDS',
       'WEB_CONCURRENCY',
       'CURL',
+      'URLS',
+      'url',
+      'url_prefix',
+      'web_url',
+      'git_url',
+      'callbackUrl',
+      'baseURL',
       'max_tokens',
       'status_code',
       'request_id'
@@ -428,7 +473,10 @@ describe('redactText', () => {
       'SESSION_ID',
       'DEFAULT_URL',
       'HEROKU_POSTGRESQL_RED_URL',
-      'callbackUrl'
+      'REDIS_URI_2',
+      'SLACK_WEBHOOK_URL',
+      'databaseUrl',
+      'redis_url'
     ];
 
     for (const name of benign) {
@@ -461,6 +509,33 @@ describe('redactText', () => {
       expect(out).to.not.include(GITHUB.slice(0, 8));
       expect(out).to.include('Output truncated');
       expect(count).to.equal(1);
+    });
+
+    it('never cuts the marker in two', () => {
+      const { text: out, count } = redactText(`${'a'.repeat(90)} ${GITHUB} tail`, 100);
+      expect(out.startsWith(`${'a'.repeat(90)} \n[Output truncated:`)).to.equal(true);
+      expect(count).to.equal(1);
+    });
+
+    it('redacts a quoted value that crosses the cap whole', () => {
+      expect(redactText(`xx TOKEN="${'a'.repeat(20_000)}" ok`, 100)).to.deep.equal({
+        text: `xx TOKEN="${REDACTED}" ok`,
+        count: 1
+      });
+    });
+
+    it('says how much was left out', () => {
+      expect(redactText('a'.repeat(120), 100).text).to.equal(
+        `${'a'.repeat(100)}\n[Output truncated: 20 more characters were not shown because the output was too large to scan for credentials.]`
+      );
+    });
+
+    it('takes any number as the cap', () => {
+      const text = `abcdefghij ${GITHUB}`;
+      expect(redactText(text, Number.NaN).text).to.equal(`abcdefghij ${REDACTED}`);
+      expect(redactText(text, Infinity).text).to.equal(`abcdefghij ${REDACTED}`);
+      expect(redactText(text, 5.5).text).to.match(/^abcde\n\[Output truncated/);
+      expect(redactText(text, -1).text).to.match(/^\n\[Output truncated/);
     });
 
     it('scans a 5 MB log within a few seconds', function () {
@@ -556,6 +631,37 @@ describe('redactValue', () => {
     expect(value.b).to.include('Output truncated');
   });
 
+  it('spends the budget on each string it scans', () => {
+    const { value } = redactValue({ a: 'x'.repeat(900), b: 'y'.repeat(500) }, { remaining: 1000 });
+    expect(value.a).to.equal('x'.repeat(900));
+    expect(value.b).to.match(/^y{256}\n\[Output truncated/);
+  });
+
+  it('does not spend the budget on a string it has already scanned', () => {
+    const repeated = 'z'.repeat(400);
+    const input = {
+      a: repeated,
+      b: repeated,
+      c: repeated,
+      d: 'w'.repeat(500)
+    };
+    const { value } = redactValue(input, { remaining: 1200 });
+    expect(value.d).to.equal('w'.repeat(500));
+  });
+
+  it('scans strings of up to 256 characters past the budget, and cuts longer ones', () => {
+    const { value } = redactValue(
+      { a: 'x'.repeat(5000), b: `${'y'.repeat(215)} ${GITHUB}`, c: 'v'.repeat(257) },
+      { remaining: 10 }
+    );
+    expect(value.b).to.equal(`${'y'.repeat(215)} ${REDACTED}`);
+    expect(value.c).to.match(/^v{256}\n\[Output truncated/);
+  });
+
+  it('takes an unlimited budget', () => {
+    expect(redactValue({ a: GITHUB }, { remaining: Infinity }).value).to.deep.equal({ a: REDACTED });
+  });
+
   it('scans short strings in full even past the budget, so fields such as type survive', () => {
     const { value } = redactValue({ a: 'x'.repeat(100), type: 'text', b: GITHUB }, { remaining: 10 });
     expect(value.type).to.equal('text');
@@ -569,6 +675,19 @@ describe('redactValue', () => {
     const second = redactValue({ message: output, data: { output, other: `x ${AWS}` } }, budget);
     expect(first.count + second.count).to.equal(2);
     expect(second.value.message).to.equal(first.value.content[0].text);
+  });
+
+  it('walks 32 levels of nesting and drops the next', () => {
+    const wrap = (levels: number): unknown => {
+      let nested: unknown = GITHUB;
+      for (let i = 0; i < levels; i++) nested = { nested };
+      return nested;
+    };
+
+    const kept = JSON.stringify(redactValue(wrap(32)).value);
+    expect(kept).to.include(REDACTED).and.not.include('Omitted');
+    const dropped = JSON.stringify(redactValue(wrap(33)).value);
+    expect(dropped).to.include('[Omitted: nested too deeply]').and.not.include(GITHUB);
   });
 
   it('drops structures nested too deeply', () => {

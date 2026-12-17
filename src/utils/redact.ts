@@ -16,31 +16,31 @@ export const MAX_SCAN_CHARS = 10 * 1024 * 1024;
 const truncatedMarker = (omitted: number): string =>
   `\n[Output truncated: ${omitted} more characters were not shown because the output was too large to scan for credentials.]`;
 
-/** A last name segment of `URL` or `URI` (`DATABASE_URL`, `REDIS_URI_2`, `callbackUrl`). */
-const URL_SEGMENT = /(?:^|[_.-])ur[il](?:[_.-]?\d+)?$/i;
-const CAMEL_URL_SEGMENT = /[a-z\d](?:Url|Uri|URL|URI)\d*$/;
+/** An environment variable whose last segment is `URL` or `URI` (`HEROKU_POSTGRESQL_RED_URL`, `REDIS_URI_2`). */
+const ENV_URL_NAME = /^[A-Z][A-Z\d_]*_UR[IL](?:_?\d+)?$/;
 
 /**
  * Whether a variable or parameter name looks like it holds a credential: js-blanket's
- * `isSensitiveName`, plus any name whose last segment is `URL` or `URI`. Connection strings for
- * add-ons are set under names such as `HEROKU_POSTGRESQL_RED_URL`, and over-redacting is cheap here
- * because a user can reveal the value, so every URL name is redacted.
+ * `isSensitiveName`, plus any upper-case environment variable whose last segment is `URL` or `URI`.
+ * Add-ons set connection strings and webhooks under names such as `HEROKU_POSTGRESQL_RED_URL` and
+ * `SLACK_WEBHOOK_URL`, and over-redacting config vars is cheap here because a user can reveal the
+ * value. Other URL names (`web_url`, `git_url`, `callbackUrl`) are kept: a password or token inside
+ * any URL is still replaced by URL_RULE and the credential patterns.
  *
  * @param name - A name such as `DATABASE_URL` or `accessToken`
  * @returns Whether a value under this name should be redacted
  */
-export const isSensitiveName = (name: string): boolean =>
-  isSensitiveFieldName(name) || URL_SEGMENT.test(name) || CAMEL_URL_SEGMENT.test(name);
+export const isSensitiveName = (name: string): boolean => isSensitiveFieldName(name) || ENV_URL_NAME.test(name);
 
 /**
- * URL parameters first, then `name=value`, `name: value` and JSON pairs whose name looks sensitive,
+ * `name=value`, `name: value` and JSON pairs whose name looks sensitive first, then URL parameters,
  * then credentials by their shape. The name rule replaces a whole value, so a
  * `DATABASE_URL=postgres://u:p@h` line counts once rather than once per pattern that would have
  * matched part of it.
  */
 const scrubber = new Scrubber({
   count: true,
-  patterns: [URL_RULE, createNameValueRule({ isSensitiveName }), ...CREDENTIAL_PATTERNS],
+  patterns: [createNameValueRule({ isSensitiveName }), URL_RULE, ...CREDENTIAL_PATTERNS],
   replacement: REDACTED
 });
 
@@ -55,12 +55,16 @@ export type RedactResult = {
  * Replaces the values in `text` that look like credentials.
  *
  * @param text - Text to scan, such as CLI output or an error message
- * @param maxChars - How many characters to keep; the rest is dropped
+ * @param maxChars - How many characters to keep, at most {@link MAX_SCAN_CHARS}; the rest is dropped.
+ * A fraction is rounded down, a negative number keeps nothing, and NaN keeps {@link MAX_SCAN_CHARS}.
  * @returns The redacted text and how many values were redacted
  */
 export function redactText(text: string, maxChars: number = MAX_SCAN_CHARS): RedactResult {
   if (typeof text !== 'string' || text.length === 0) return { text, count: 0 };
-  const { text: redacted, count = 0 } = scrubber.scrubText(text, { maxLength: maxChars, truncatedMarker });
+  const maxLength = Number.isNaN(maxChars)
+    ? MAX_SCAN_CHARS
+    : Math.floor(Math.min(Math.max(maxChars, 0), MAX_SCAN_CHARS));
+  const { text: redacted, count = 0 } = scrubber.scrubText(text, { maxLength, truncatedMarker });
   return { text: redacted, count };
 }
 

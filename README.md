@@ -385,18 +385,21 @@ connection URLs, `Authorization` and `Cookie` headers, JWTs, private key blocks,
 (GitHub, npm, AWS, Slack, Stripe, Anthropic) and sensitive URL query parameters (`code`, `sso`, `SAMLResponse`, ...).
 The patterns and name rules come from [`@heroku/js-blanket`](https://github.com/heroku/js-blanket). Names are matched by
 word, with or without separators (`TOKEN2`, `AWSKey`, `PGPASSWORD`), so `MAX_TOKENS`, `PASSENGERS`, `KEY_COUNT` and
-`public_key` are left alone, and close calls are redacted (any name ending in `URL` or `URI`, such as `DEFAULT_URL`, and
-a `url:` line). It also applies to errors, and to the `message` and `data` fields of the deploy tools. Email addresses
-and other personal data are not touched, so `pg_query` results with emails come back as they are.
+`public_key` are left alone, and close calls are redacted (any upper-case variable ending in `_URL` or `_URI`, such as
+`DEFAULT_URL`). Other URL names, such as `web_url` in `heroku apps:info --json`, keep their value, less any password or
+token in it. It also applies to errors, and to the `message` and `data` fields of the deploy tools. Email addresses and
+other personal data are not touched, so `pg_query` results with emails come back as they are.
 
 Redaction is best-effort. It is not a security boundary against a determined model or a prompt injection. Known limits:
 
 - Legacy UUID-style tokens and unprefixed tokens inside database rows can look like any other value, so they can pass.
   The same goes for values with no name in front of them: a table column named `secret`, or a connection URL cut short.
+- In structured results, such as the `data` field of the deploy tools, a value is checked by what it looks like, not by
+  the key it is under, so a plain value under `data.PGPASSWORD` can pass.
 - `deploy_one_off_dyno` runs code you or the model supply, and `pg_psql` and `pg_query` run arbitrary SQL. Either can
   print a value in a form no pattern recognizes (encoded, split or reversed), so redaction cannot hold against them.
 - Only the first 10 MB of each result is returned. The rest is dropped, not returned unscanned, and the result says how
-  many characters were left out. A credential that crosses the cut is redacted whole.
+  many characters were left out. A credential of up to 16 KB that crosses the cut is redacted whole.
 - `make_ai_inference` with `output` writes the response to a file through the Heroku CLI. That file is **not** redacted,
   and the result says so.
 - A model that can run other commands can encode, split or transform a value to get around pattern matching.
