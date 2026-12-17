@@ -39,7 +39,6 @@ export const isSensitiveName = (name: string): boolean => isSensitiveFieldName(n
  * matched part of it.
  */
 const scrubber = new Scrubber({
-  count: true,
   patterns: [createNameValueRule({ isSensitiveName }), URL_RULE, ...CREDENTIAL_PATTERNS],
   replacement: REDACTED
 });
@@ -64,7 +63,7 @@ export function redactText(text: string, maxChars: number = MAX_SCAN_CHARS): Red
   const maxLength = Number.isNaN(maxChars)
     ? MAX_SCAN_CHARS
     : Math.floor(Math.min(Math.max(maxChars, 0), MAX_SCAN_CHARS));
-  const { text: redacted, count = 0 } = scrubber.scrubText(text, { maxLength, truncatedMarker });
+  const { text: redacted, count } = scrubber.scrubText(text, { maxLength, truncatedMarker });
   return { text: redacted, count };
 }
 
