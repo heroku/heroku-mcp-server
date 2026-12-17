@@ -141,7 +141,7 @@ describe('redactText', () => {
       'https://example.com:443/users/a/profile'
     ];
 
-    // Known false positive in @heroku/js-blanket 1.5.0's URL-password pattern, which reads `443/u/a` as
+    // Known false positive in @heroku/js-blanket's URL-password pattern, which reads `443/u/a` as
     // `user:password`. It fails safe (over-redacts). Update this when js-blanket fixes it.
     it('over-redacts a URL with a port and an @ in the path (known upstream false positive)', () => {
       expect(redactText('https://example.com:443/u/a@b.com')).to.deep.equal({
@@ -175,6 +175,13 @@ describe('redactText', () => {
 
     it('matches a whole name segment, so sso_token is redacted and hotpath is not', () => {
       expect(redactText('?sso_token=abc&hotpath=abc').text).to.equal('?sso_token=[REDACTED]&hotpath=abc');
+    });
+
+    it('keeps names that only contain a sensitive word, and redacts SAMLResponse', () => {
+      expect(redactText('/cb?public_key=pk&key_id=1&code_challenge=cc&SAMLResponse=PHNhbWw+&state=s')).to.deep.equal({
+        text: `/cb?public_key=pk&key_id=1&code_challenge=cc&SAMLResponse=${REDACTED}&state=s`,
+        count: 1
+      });
     });
   });
 
@@ -226,6 +233,48 @@ describe('redactText', () => {
         expect(count).to.equal(1);
       });
     }
+
+    for (const [label, text] of [
+      ['a prefix before the key in an env line', `SECRET_KEY=base64:${MULTILINE_PEM}\nNEXT=1`],
+      ['a prefix before the key in a name: value line', `PRIVATE_KEY: base64:${MULTILINE_PEM}\nNEXT=1`],
+      ['a prefix before the key in a quoted value', `API_KEY="x${MULTILINE_PEM}"\nNEXT=1`]
+    ]) {
+      it(`redacts the whole body of a multi-line key after ${label}`, () => {
+        const { text: out } = redactText(text);
+        expect(out).to.not.include('base64:');
+        expect(out).to.not.include('MIIBVQIBADAN');
+        expect(out).to.not.include('body2ndLine');
+        expect(out).to.not.include('-----END');
+        expect(out).to.include('NEXT=1');
+      });
+    }
+  });
+
+  describe('JSON text', () => {
+    it('redacts values by name in JSON, as heroku config --json prints it', () => {
+      const vars = {
+        SECRET_KEY_BASE: 'abc123',
+        STRIPE_KEY: 'plainlookingvalue',
+        PGPASSWORD: 'hunter2',
+        LANG: 'en_US.UTF-8'
+      };
+      const config = JSON.stringify(vars, null, 2);
+      const { text, count } = redactText(config);
+      expect(JSON.parse(text)).to.deep.equal({
+        SECRET_KEY_BASE: REDACTED,
+        STRIPE_KEY: REDACTED,
+        PGPASSWORD: REDACTED,
+        LANG: 'en_US.UTF-8'
+      });
+      expect(count).to.equal(3);
+    });
+
+    it('redacts JSON on one line and keeps the other values', () => {
+      expect(redactText('{"password":"hunter2","max_tokens":5}')).to.deep.equal({
+        text: `{"password":"${REDACTED}","max_tokens":5}`,
+        count: 1
+      });
+    });
   });
 
   describe('name=value pairs inside a line', () => {
@@ -333,6 +382,7 @@ describe('redactText', () => {
       'AUTH_ENABLED',
       'SALT_ROUNDS',
       'WEB_CONCURRENCY',
+      'CURL',
       'max_tokens',
       'status_code',
       'request_id'
@@ -365,7 +415,20 @@ describe('redactText', () => {
       'apiKey',
       'accessToken',
       'client_secret',
-      'x-api-key'
+      'x-api-key',
+      'PGPASSWORD',
+      'MYSQLPASSWORD',
+      'AUTHTOKEN',
+      'accesstoken',
+      'clientsecret',
+      'secretkey',
+      'privatekey',
+      'sessiontoken',
+      'connection_string',
+      'SESSION_ID',
+      'DEFAULT_URL',
+      'HEROKU_POSTGRESQL_RED_URL',
+      'callbackUrl'
     ];
 
     for (const name of benign) {
@@ -391,6 +454,13 @@ describe('redactText', () => {
       expect(out).to.include('Output truncated');
       expect(out).to.include('40 more characters');
       expect(count).to.equal(0);
+    });
+
+    it('does not keep part of a credential that crosses the cap', () => {
+      const { text: out, count } = redactText(`${'a'.repeat(90)} ${GITHUB} tail`, 100);
+      expect(out).to.not.include(GITHUB.slice(0, 8));
+      expect(out).to.include('Output truncated');
+      expect(count).to.equal(1);
     });
 
     it('scans a 5 MB log within a few seconds', function () {
