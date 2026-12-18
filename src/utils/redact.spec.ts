@@ -504,15 +504,9 @@ describe('redactText', () => {
       expect(count).to.equal(0);
     });
 
-    it('does not keep part of a credential that crosses the cap', () => {
+    it('does not keep part of a credential that crosses the cap, and never cuts the marker in two', () => {
       const { text: out, count } = redactText(`${'a'.repeat(90)} ${GITHUB} tail`, 100);
       expect(out).to.not.include(GITHUB.slice(0, 8));
-      expect(out).to.include('Output truncated');
-      expect(count).to.equal(1);
-    });
-
-    it('never cuts the marker in two', () => {
-      const { text: out, count } = redactText(`${'a'.repeat(90)} ${GITHUB} tail`, 100);
       expect(out.startsWith(`${'a'.repeat(90)} \n[Output truncated:`)).to.equal(true);
       expect(count).to.equal(1);
     });
@@ -649,13 +643,25 @@ describe('redactValue', () => {
     expect(value.d).to.equal('w'.repeat(500));
   });
 
-  it('scans strings of up to 256 characters past the budget, and cuts longer ones', () => {
+  it('scans strings of up to 256 characters past the budget, and replaces longer ones without scanning them', () => {
     const { value } = redactValue(
-      { a: 'x'.repeat(5000), b: `${'y'.repeat(215)} ${GITHUB}`, c: 'v'.repeat(257) },
+      { a: 'x'.repeat(5000), b: `${'y'.repeat(215)} ${GITHUB}`, c: `${GITHUB}${'v'.repeat(257)}` },
       { remaining: 10 }
     );
+    expect(value.a).to.match(/^x{256}\n\[Output truncated/);
     expect(value.b).to.equal(`${'y'.repeat(215)} ${REDACTED}`);
-    expect(value.c).to.match(/^v{256}\n\[Output truncated/);
+    expect(value.c).to.equal(
+      `\n[Output truncated: ${GITHUB.length + 257} more characters were not shown because the output was too large to scan for credentials.]`
+    );
+  });
+
+  it('does not scan past the cut of each long string once the budget is spent', () => {
+    const items = Array.from({ length: 2000 }, (_, i) => String(i).padEnd(20_000, 'z'));
+    const start = performance.now();
+    const { value } = redactValue({ first: 'x'.repeat(300), items }, { remaining: 100 });
+    expect(performance.now() - start).to.be.below(400);
+    expect(value.first).to.match(/^x{256}\n\[Output truncated/);
+    expect(value.items.every((item) => item.startsWith('\n[Output truncated: 20000 more'))).to.equal(true);
   });
 
   it('takes an unlimited budget', () => {

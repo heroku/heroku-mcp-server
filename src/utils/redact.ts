@@ -1,6 +1,10 @@
-import { CREDENTIAL_PATTERNS, Scrubber } from '@heroku/js-blanket';
-import { createNameValueRule, URL_RULE } from '@heroku/js-blanket/core/patterns';
-import { isSensitiveName as isSensitiveFieldName } from '@heroku/js-blanket/core/presets';
+import {
+  createNameValueRule,
+  CREDENTIAL_PATTERNS,
+  isSensitiveName as isSensitiveFieldName,
+  Scrubber,
+  URL_RULE
+} from '@heroku/js-blanket';
 
 /** What a redacted value is replaced with. */
 export const REDACTED = '[REDACTED]';
@@ -104,7 +108,10 @@ export function mapStrings<T>(value: T, fn: (s: string) => string, depth = 0): T
 
 /**
  * Strings this short are always scanned in full, even past the budget, so a field such as
- * `type: 'text'` is never cut down to a truncation marker.
+ * `type: 'text'` is never cut down to a truncation marker. A longer string seen once the budget is
+ * spent is replaced by the marker without being scanned: keeping any of it would mean scanning past
+ * the cut too, which js-blanket does for up to 16 KB so a credential that crosses the cut isn't kept
+ * in part.
  */
 const ALWAYS_SCANNED_CHARS = 256;
 
@@ -138,9 +145,13 @@ export function redactValue<T>(
   const redacted = mapStrings(value, (s) => {
     const known = seen.get(s);
     if (known) return known.text;
+    const spent = shared.remaining <= 0;
     const scanLimit = Math.max(ALWAYS_SCANNED_CHARS, shared.remaining);
     shared.remaining -= s.length;
-    const result = redactText(s, scanLimit);
+    const result =
+      spent && s.length > ALWAYS_SCANNED_CHARS
+        ? { text: truncatedMarker(s.length), count: 0 }
+        : redactText(s, scanLimit);
     seen.set(s, result);
     count += result.count;
     return result.text;
