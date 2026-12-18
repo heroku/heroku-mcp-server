@@ -5,6 +5,19 @@ All notable changes to the Heroku Platform MCP Server will be documented in this
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and uses
 [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.4.0](https://github.com/heroku/heroku-mcp-server/compare/mcp-server-v1.3.0...mcp-server-v1.4.0) (2026-12-18)
+
+
+### Features
+
+* redact credentials from tool output, with consented reveal ([#330](https://github.com/heroku/heroku-mcp-server/issues/330)) ([16014ec](https://github.com/heroku/heroku-mcp-server/commit/16014ec2e1866c112e3fd7c3728e350ca2a6dfb7))
+
+
+### Bug Fixes
+
+* redact tool output with js-blanket, covering JSON, names without separators and cut credentials ([#333](https://github.com/heroku/heroku-mcp-server/issues/333)) ([eeb5b95](https://github.com/heroku/heroku-mcp-server/commit/eeb5b95cdd5f83246352b77962de88c6e14e0e18))
+* report REPL startup and shutdown errors to MCP clients as errors ([#331](https://github.com/heroku/heroku-mcp-server/issues/331)) ([70c8038](https://github.com/heroku/heroku-mcp-server/commit/70c80388844a06b02c0f7ad238b4f9c88980683b))
+
 ## [1.3.0](https://github.com/heroku/heroku-mcp-server/compare/mcp-server-v1.2.15...mcp-server-v1.3.0) (2026-12-11)
 
 
