@@ -8,6 +8,13 @@
 
 - **Heroku CLI** must be installed globally on your system, version **10.8.1 or higher**.
   - [Install or upgrade the Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli)
+- **`psql`** (the PostgreSQL client) is needed only by the tools that run SQL on your machine: `pg_psql`, `pg_query`,
+  `pg_ps`, `pg_locks`, `pg_outliers`, `pg_outliers_reset` and `pg_kill`. Tools that call the Heroku API instead, such as
+  `pg_info`, `pg_credentials`, `pg_backups` and `pg_upgrade`, don't use it.
+  - [Install `psql`](https://devcenter.heroku.com/articles/heroku-postgresql#local-setup)
+  - The server finds `psql` using the `PATH` your MCP client starts it with, which can differ from your terminal's. If
+    these tools report that `psql` could not be located even though it works in your terminal, add the directory that
+    contains it to `PATH` in the server's `env` setting in your client's configuration, then restart the client.
 
 ## Deploy on Heroku
 
